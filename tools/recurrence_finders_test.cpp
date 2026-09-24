@@ -78,19 +78,19 @@ int main(int argc,char** argv) {
         const auto path=std::filesystem::path("build")/("pm_resume_test_"+std::to_string(training)+".bin");
         {
             Finder initial(moments,training,1,4,2);
-            VectorSpace::serialization::archive_output out(path);initial.save(out);out.finish();
+            gc_io::checkpoint_output out(path);gc_io::serialize(out,initial);out.finish();
         }
         std::size_t steps=0;
         for(;;) {
             Finder resumed(moments,training,2,4,2); // Thread count may change.
             const auto bytes=resumed.allocated_bytes();
-            {VectorSpace::serialization::archive_input in(path);resumed.load(in);in.finish();}
+            {gc_io::checkpoint_input in(path);gc_io::deserialize_into(in,resumed);in.finish();}
             if(resumed.complete()) {
                 assert(resumed.generator(actual));break;
             }
             resumed.step();++steps;
             assert(bytes==resumed.allocated_bytes());
-            VectorSpace::serialization::archive_output out(path);resumed.save(out);out.finish();
+            gc_io::checkpoint_output out(path);gc_io::serialize(out,resumed);out.finish();
         }
         assert(steps==expected_steps);
         for(std::size_t r=0;r<2;++r)assert(std::ranges::equal(expected.row(r),actual.row(r)));
@@ -98,7 +98,7 @@ int main(int argc,char** argv) {
         bool rejected=false;
         rejected = test_support::fails([&] {
             Finder wrong(moments,training,1,4,2);
-            VectorSpace::serialization::archive_input in(path);wrong.load(in);
+            gc_io::checkpoint_input in(path);gc_io::deserialize_into(in,wrong);
         });
         assert(rejected);
         ++cases;

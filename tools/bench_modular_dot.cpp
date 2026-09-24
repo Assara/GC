@@ -4,7 +4,7 @@
 #include <chrono>
 #include <iostream>
 #include <random>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <vector>
 #include <array>
 #include <string>
@@ -12,7 +12,7 @@
 using namespace VectorSpace::experimental;
 using K=Z32783;
 using Clock=std::chrono::steady_clock;
-void require(bool ok){if(!ok)gc_io::fail("modular dot mismatch");}
+void require(bool ok){if(!ok)std::abort();}
 template<class T> void check(const std::vector<T>& a,const std::vector<T>& b,std::size_t n,std::size_t sa,std::size_t sb,K expected){
  require(dot32783<DotMethod::integer>(a.data(),b.data(),n,sa,sb)==expected);
  require(dot32783<DotMethod::floating_integer_reduce>(a.data(),b.data(),n,sa,sb)==expected);
@@ -90,7 +90,7 @@ int main(int argc,char**argv){{
  // recurrence dot with the same number of scalar terms as L10 degree * 8.
  if(argc==5 && std::string(argv[1])=="--case") {
   const auto n=gc_io::number<unsigned long long>(argv[2]),width=gc_io::number<unsigned long long>(argv[3]);const int threads=gc_io::number<int>(argv[4]);
-  if(!n || !width || threads<1)gc_io::fail("positive dimensions and threads required");
+  if(!n || !width || threads<1)std::abort();
   benchmark(n,width,threads);return 0;
  }
  bool packed_only=argc>1 && std::string(argv[1])=="--packed-only";

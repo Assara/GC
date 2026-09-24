@@ -1,14 +1,14 @@
 #include "tests/ProcessChecks.hpp"
 #include <iostream>
 #include <random>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "VectorSpace/block_wiedemann.hpp"
 #include "VectorSpace/sparse_rank.hpp"
 using K=fieldType;
 using Matrix=compressed_sparse_matrix<K>;
 using Solver=VectorSpace::block_wiedemann_solver<K>;
 std::size_t cases=0;
-void require(bool ok,const char* message){if(!ok)gc_io::fail(message);}
+void require(bool ok,const char* message){if(!ok)std::abort();}
 Matrix matrix(const std::vector<std::vector<K>>& a,std::size_t n) {
     Matrix m(a.size());
     for(std::size_t c=0;c<n;++c) {
@@ -24,7 +24,7 @@ void check(const Matrix& m,std::size_t block,std::uint64_t seed=17) {
     Solver solver(m,config);
     auto rank=solver.rank();
     auto exact=VectorSpace::sparse_rank<K>::compute(m);
-    if(rank.rank!=exact.rank){std::cerr<<"rows="<<m.image_dim()<<" cols="<<m.domain_dim()<<" block="<<block<<" got="<<rank.rank<<" expected="<<exact.rank<<'\n';gc_io::fail("rank mismatch");}
+    if(rank.rank!=exact.rank){std::cerr<<"rows="<<m.image_dim()<<" cols="<<m.domain_dim()<<" block="<<block<<" got="<<rank.rank<<" expected="<<exact.rank<<'\n';std::abort();}
     require(rank.nullity==exact.nullity,"nullity mismatch");
     auto kernel=solver.nullspace();
     require(kernel.complete,"nullspace extraction incomplete");

@@ -9,7 +9,7 @@
 #include <iostream>
 #include <limits>
 #include "LinearProbeTable.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -108,7 +108,7 @@ public:
         if (!gc_io::parent_path(directory).empty())
             gc_io::create_directories(gc_io::parent_path(directory));
         if (!gc_io::create_directory(directory))
-            gc_io::fail("use a fresh output directory: " + directory);
+            std::abort();
         gc_io::output counts(gc_io::join(directory, "counts.tsv"));
         counts.append("loop\tvertices\tedges\tcandidates\ttriangle_graphs\tseed_graphs\tseconds\n");
         const auto started = std::chrono::steady_clock::now();

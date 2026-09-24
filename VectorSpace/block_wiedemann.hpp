@@ -13,7 +13,7 @@
 #include <string_view>
 #include "reconstruction_state.hpp"
 #include "recurrence_sequence.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <vector>
 #include "lil_matrix.hpp"
 #include "../timer_accum.hpp"
@@ -183,7 +183,7 @@ private:
         const auto limit=2*p.n+2;
         const auto interval=options_.recurrence_check_interval;
         const auto capacity=options_.sequence_capacity ? options_.sequence_capacity : std::min(limit,2*initial_training)+options_.holdout;
-        if(capacity<=options_.holdout)gc_io::fail("sequence capacity must exceed holdout");
+        if(capacity<=options_.holdout)std::abort();
         block_wiedemann_detail::packed_moments<K> moments(b,capacity);
         block_wiedemann_detail::minimal_generator_state<K> state(moments,b,options_.threads);
         Generator gen(b,capacity/2);
@@ -193,19 +193,19 @@ private:
         auto last_checkpoint=std::chrono::steady_clock::now();
         const auto checkpoint=[&](std::string_view phase) {
             if(checkpoint_path.empty())return;
-            block_wiedemann_detail::checkpoint_output out(checkpoint_path);
-            out.section("solver-state",[&]{
-            out.word(p.n);out.word(p.other);out.word(b);out.word(options_.seed);
-            out.word(options_.holdout);out.word(options_.incremental_recurrence);out.word(transposed_moments);
-            out.word(p.direct);out.word(training);out.word(sequence_stats.sequences);
-            out.word(sequence_stats.moments);out.word(sequence_stats.recurrence_updates);out.word(sequence_stats.validation_attempts);});
-            out.template block<K>("initial",initial,p.n,b);
-            out.template block<K>("projection",projection,p.n,b);
-            out.template block<K>("left-diagonal",p.left,p.left.size(),1);
-            out.template block<K>("right-diagonal",p.right,p.right.size(),1);
-            out.template block<K>("current-krylov",current,p.n,b);
-            moments.save(out);state.save(out);
-            out.section("accepted-recurrence",[&]{out.word(accepted);if(accepted)gen.save(out);});out.finish();
+            gc_io::checkpoint_output out(checkpoint_path);
+            gc_io::header(out,"solver-state",{1}); {
+            gc_io::write_word(out,p.n);gc_io::write_word(out,p.other);gc_io::write_word(out,b);gc_io::write_word(out,options_.seed);
+            gc_io::write_word(out,options_.holdout);gc_io::write_word(out,options_.incremental_recurrence);gc_io::write_word(out,transposed_moments);
+            gc_io::write_word(out,p.direct);gc_io::write_word(out,training);gc_io::write_word(out,sequence_stats.sequences);
+            gc_io::write_word(out,sequence_stats.moments);gc_io::write_word(out,sequence_stats.recurrence_updates);gc_io::write_word(out,sequence_stats.validation_attempts);}
+            gc_io::write_block<K>(out,"initial",initial,p.n,b);
+            gc_io::write_block<K>(out,"projection",projection,p.n,b);
+            gc_io::write_block<K>(out,"left-diagonal",p.left,p.left.size(),1);
+            gc_io::write_block<K>(out,"right-diagonal",p.right,p.right.size(),1);
+            gc_io::write_block<K>(out,"current-krylov",current,p.n,b);
+            gc_io::serialize(out,moments);gc_io::serialize(out,state);
+            gc_io::header(out,"accepted-recurrence",{1}); {gc_io::write_word(out,accepted);if(accepted)gc_io::serialize(out,gen);}out.finish();
             last_checkpoint=std::chrono::steady_clock::now();
             if(options_.log)*options_.log << "checkpoint saved phase=" << phase << " moments=" << moments.size()
                 << " recurrence_terms=" << state.processed_terms() << " path=" << checkpoint_path << std::endl;
@@ -216,29 +216,29 @@ private:
                 std::chrono::steady_clock::now()-last_checkpoint).count()>=options_.checkpoint_seconds)checkpoint(phase);
         };
         if(allow_resume && options_.resume_checkpoint && !checkpoint_path.empty() && gc_io::exists(checkpoint_path)) {
-            if(checkpoint_path.empty())gc_io::fail("resume requires checkpoint_path");
-            block_wiedemann_detail::checkpoint_input in(checkpoint_path);
-            in.section("solver-state",[&]{
-            in.expect(p.n);in.expect(p.other);in.expect(b);in.expect(options_.seed);
-            in.expect(options_.holdout);in.expect(options_.incremental_recurrence);in.expect(transposed_moments);
-            in.expect(p.direct);training=in.word();sequence_stats.sequences=in.word();
-            sequence_stats.moments=in.word();sequence_stats.recurrence_updates=in.word();sequence_stats.validation_attempts=in.word();});
-            if(training>limit)gc_io::fail("checkpoint training target exceeds solver limit");
+            if(checkpoint_path.empty())std::abort();
+            gc_io::checkpoint_input in(checkpoint_path);
+            gc_io::header(in,"solver-state",{1}); {
+            gc_io::expect_word(in,p.n);gc_io::expect_word(in,p.other);gc_io::expect_word(in,b);gc_io::expect_word(in,options_.seed);
+            gc_io::expect_word(in,options_.holdout);gc_io::expect_word(in,options_.incremental_recurrence);gc_io::expect_word(in,transposed_moments);
+            gc_io::expect_word(in,p.direct);training=gc_io::read_word(in);sequence_stats.sequences=gc_io::read_word(in);
+            sequence_stats.moments=gc_io::read_word(in);sequence_stats.recurrence_updates=gc_io::read_word(in);sequence_stats.validation_attempts=gc_io::read_word(in);}
+            if(training>limit)std::abort();
             next.resize(std::max(initial.size(),p.right.size()));
             const auto compare=[&](const char* role,std::span<const K> expected,std::size_t rows,std::size_t cols) {
                 auto buffer=std::span<K>(next.data(),expected.size());
-                in.template block<K>(role,buffer,rows,cols);
+                gc_io::read_block<K>(in,role,buffer,rows,cols);
                 if(!std::equal(buffer.begin(),buffer.end(),expected.begin()))
-                    gc_io::fail("checkpoint does not match operator, seed or projections");
+                    std::abort();
             };
             compare("initial",initial,p.n,b);compare("projection",projection,p.n,b);
             compare("left-diagonal",p.left,p.left.size(),1);compare("right-diagonal",p.right,p.right.size(),1);
-            in.template block<K>("current-krylov",current,p.n,b);
-            moments.load(in);state.load(in);
-            in.section("accepted-recurrence",[&]{
-                const auto saved=in.word();if(saved>1)gc_io::fail("invalid recurrence acceptance flag");
-                accepted=saved;if(accepted)gen.load(in);
-            });in.finish();
+            gc_io::read_block<K>(in,"current-krylov",current,p.n,b);
+            gc_io::deserialize_into(in,moments);gc_io::deserialize_into(in,state);
+            gc_io::header(in,"accepted-recurrence",{1}); {
+                const auto saved=gc_io::read_word(in);if(saved>1)std::abort();
+                accepted=saved;if(accepted)gc_io::deserialize_into(in,gen);
+            }in.finish();
             processed=state.processed_terms();next.resize(p.n*b);
             if(options_.log)*options_.log << "checkpoint resumed moments=" << moments.size()
                 << " processed=" << processed << " capacity=" << capacity << std::endl;
@@ -256,12 +256,7 @@ private:
             while(moments.size()<training+options_.holdout) {
                 if(moments.size()==moments.capacity()) {
                     checkpoint("capacity");
-                    gc_io::fail("sequence capacity " + std::to_string(capacity)
-                        + " exhausted; need at least " + std::to_string(training+options_.holdout)
-                        + (checkpoint_path.empty()
-                            ? "; set checkpoint_path to save progress before restarting"
-                            : "; checkpoint saved to " + checkpoint_path.string()
-                                + "; restart with larger sequence_capacity and resume_checkpoint=true"));
+                    std::abort();
                 }
                 {
                     timer_accum::guard measured(timing.sequence);
@@ -343,7 +338,7 @@ private:
         if(!restored)fresh.emplace(p.n,count,degree);
         auto& state=restored ? *restored : *fresh;
         if(state.rows!=p.n || state.columns!=count || state.degree!=degree)
-            gc_io::fail("reconstruction state dimensions mismatch");
+            std::abort();
         auto& acc=state.accumulator;
         report(degree-state.remaining,degree);
         Block next(p.n*count),combination(b*count);
@@ -399,14 +394,14 @@ public:
         if(!config.block_size || !config.trials || !config.holdout || !config.recurrence_check_interval || config.threads<1
             || !std::isfinite(config.checkpoint_seconds) || config.checkpoint_seconds<0
             || !std::isfinite(config.reconstruction_checkpoint_seconds) || config.reconstruction_checkpoint_seconds<0)
-            gc_io::fail("block size, trials, holdout and threads must be positive");
+            std::abort();
         static_assert(K::characteristic()!=0,"Wiedemann requires a finite field");
     }
     // Direct rank/nullspace mode for a supplied square operator. No extra Gram
     // product. The rank estimate assumes generic left diagonal scaling makes
     // zero semisimple (as for diagonally symmetrizable graph Laplacians).
     static block_wiedemann_solver from_square_operator(std::size_t n,Apply apply,options config={}) {
-        if(!apply)gc_io::fail("missing square operator");
+        if(!apply)std::abort();
         block_wiedemann_solver solver(n,n,std::move(apply),{},config);
         solver.direct_square_=true;
         return solver;
@@ -468,53 +463,53 @@ public:
     }
 private:
     void save_rank(const rank_result& result,const kernel_start& state) const {
-        block_wiedemann_detail::checkpoint_output out(options_.checkpoint_path.string()+".rank");
+        gc_io::checkpoint_output out(options_.checkpoint_path.string()+".rank");
         const auto b=state.gen.size();
         std::size_t degree=0;for(std::size_t r=0;r<b;++r)degree=std::max(degree,state.gen.degree(r));
-        out.section("rank-handoff",[&] {
-            out.word(1);out.word(rows_);out.word(cols_);out.word(b);
-            out.word(options_.seed);out.word(options_.trials);out.word(direct_square_);
-            out.word(options_.holdout);out.word(options_.incremental_recurrence);
-            out.word(options_.recurrence_check_interval);
-            out.word(result.rank);out.word(result.nullity);out.word(degree);
-            out.integers<std::size_t>("trial-ranks",result.trial_ranks);
-        });
-        out.template block<K>("left-diagonal",state.p.left,state.p.left.size(),1);
-        out.template block<K>("right-diagonal",state.p.right,state.p.right.size(),1);
-        out.template block<K>("starting-vectors",state.v,cols_,b);
-        out.template block<K>("initial",state.initial,cols_,b);
-        out.template block<K>("projection",state.projection,cols_,b);
-        state.gen.save(out);out.finish();
+        gc_io::header(out,"rank-handoff",{1}); {
+            gc_io::write_word(out,1);gc_io::write_word(out,rows_);gc_io::write_word(out,cols_);gc_io::write_word(out,b);
+            gc_io::write_word(out,options_.seed);gc_io::write_word(out,options_.trials);gc_io::write_word(out,direct_square_);
+            gc_io::write_word(out,options_.holdout);gc_io::write_word(out,options_.incremental_recurrence);
+            gc_io::write_word(out,options_.recurrence_check_interval);
+            gc_io::write_word(out,result.rank);gc_io::write_word(out,result.nullity);gc_io::write_word(out,degree);
+            gc_io::write_array<std::size_t>(out,"trial-ranks",result.trial_ranks);
+        }
+        gc_io::write_block<K>(out,"left-diagonal",state.p.left,state.p.left.size(),1);
+        gc_io::write_block<K>(out,"right-diagonal",state.p.right,state.p.right.size(),1);
+        gc_io::write_block<K>(out,"starting-vectors",state.v,cols_,b);
+        gc_io::write_block<K>(out,"initial",state.initial,cols_,b);
+        gc_io::write_block<K>(out,"projection",state.projection,cols_,b);
+        gc_io::serialize(out,state.gen);out.finish();
     }
     rank_result load_rank(std::optional<kernel_start>& cached) const {
-        block_wiedemann_detail::checkpoint_input in(options_.checkpoint_path.string()+".rank");
+        gc_io::checkpoint_input in(options_.checkpoint_path.string()+".rank");
         rank_result result;const auto b=std::min(options_.block_size,cols_);
         std::size_t degree=0;
-        in.section("rank-handoff",[&] {
-            in.expect(1);in.expect(rows_);in.expect(cols_);in.expect(b);
-            in.expect(options_.seed);in.expect(options_.trials);in.expect(direct_square_);
-            in.expect(options_.holdout);in.expect(options_.incremental_recurrence);
-            in.expect(options_.recurrence_check_interval);
-            result.rank=in.word();result.nullity=in.word();degree=in.word();
+        gc_io::header(in,"rank-handoff",{1}); {
+            gc_io::expect_word(in,1);gc_io::expect_word(in,rows_);gc_io::expect_word(in,cols_);gc_io::expect_word(in,b);
+            gc_io::expect_word(in,options_.seed);gc_io::expect_word(in,options_.trials);gc_io::expect_word(in,direct_square_);
+            gc_io::expect_word(in,options_.holdout);gc_io::expect_word(in,options_.incremental_recurrence);
+            gc_io::expect_word(in,options_.recurrence_check_interval);
+            result.rank=gc_io::read_word(in);result.nullity=gc_io::read_word(in);degree=gc_io::read_word(in);
             if(!b || result.rank>std::min(rows_,cols_) || result.nullity!=cols_-result.rank || degree>cols_+1)
-                gc_io::fail("invalid rank handoff dimensions");
+                std::abort();
             result.trial_ranks.resize(options_.trials);
-            in.integers<std::size_t>("trial-ranks",result.trial_ranks);
+            gc_io::read_array<std::size_t>(in,"trial-ranks",result.trial_ranks);
             if(*std::max_element(result.trial_ranks.begin(),result.trial_ranks.end())!=result.rank)
-                gc_io::fail("invalid rank handoff trials");
-        });
+                std::abort();
+        }
         random_state rng(options_.seed);auto p=precondition(rng,true);
-        in.template block<K>("left-diagonal",p.left,p.left.size(),1);
-        in.template block<K>("right-diagonal",p.right,p.right.size(),1);
+        gc_io::read_block<K>(in,"left-diagonal",p.left,p.left.size(),1);
+        gc_io::read_block<K>(in,"right-diagonal",p.right,p.right.size(),1);
         Block v(cols_*b),initial(cols_*b),projection(cols_*b);
-        in.template block<K>("starting-vectors",v,cols_,b);
-        in.template block<K>("initial",initial,cols_,b);
-        in.template block<K>("projection",projection,cols_,b);
-        Generator gen(b,degree);gen.load(in);in.finish();
+        gc_io::read_block<K>(in,"starting-vectors",v,cols_,b);
+        gc_io::read_block<K>(in,"initial",initial,cols_,b);
+        gc_io::read_block<K>(in,"projection",projection,cols_,b);
+        Generator gen(b,degree);gc_io::deserialize_into(in,gen);in.finish();
         std::size_t rank=0;for(std::size_t r=0;r<b;++r)rank+=gen.degree(r);
-        if(rank!=result.rank)gc_io::fail("rank handoff recurrence degree mismatch");
+        if(rank!=result.rank)std::abort();
         Block check(cols_*b);p.apply(v,check,b);
-        if(check!=initial)gc_io::fail("rank handoff operator mismatch");
+        if(check!=initial)std::abort();
         cached.emplace(kernel_start{std::move(p),std::move(v),std::move(gen),std::move(initial),std::move(projection)});
         if(options_.log)*options_.log << "rank handoff loaded rank=" << result.rank << " nullity=" << result.nullity << std::endl;
         return result;
@@ -539,9 +534,9 @@ private:
             // preconditioned operator has rank equal to its nonzero McMillan degree.
             p.apply(v,initial,b);
             auto gen=sequence_generator(p,initial,u,b,cached!=nullptr,true,trial ? ".trial-"+std::to_string(trial+1) : "");
-            if(!gen)gc_io::fail("block recurrence failed held-out validation; retry with another seed");
+            if(!gen)std::abort();
             std::size_t rank=0;for(std::size_t row=0;row<gen->size();++row)rank+=gen->degree(row);
-            if(rank>p.n)gc_io::fail("invalid block generator degree");
+            if(rank>p.n)std::abort();
             if(options_.log)*options_.log << "trial rank=" << rank << " nullity=" << cols_-rank << std::endl;
             result.trial_ranks.push_back(rank);
             if(cached && (!*cached || rank>result.rank))
@@ -570,47 +565,47 @@ public:
         std::optional<Reconstruction> restored_state;
         if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
             && gc_io::exists(reconstruction_path)) {
-            block_wiedemann_detail::checkpoint_input in(reconstruction_path);
+            gc_io::checkpoint_input in(reconstruction_path);
             std::size_t basis_size=0,degree=0,count=0;
-            in.section("nullspace-reconstruction",[&] {
-                in.expect(1);in.expect(rows_);in.expect(cols_);in.expect(b);
-                in.expect(options_.seed);in.expect(options_.trials);in.expect(direct_square_);
-                in.expect(options_.holdout);in.expect(options_.incremental_recurrence);in.expect(options_.recurrence_check_interval);
-                first_attempt=in.word();result.rank_estimate.rank=in.word();
-                result.rank_estimate.nullity=in.word();basis_size=in.word();
-                degree=in.word();count=in.word();
+            gc_io::header(in,"nullspace-reconstruction",{1}); {
+                gc_io::expect_word(in,1);gc_io::expect_word(in,rows_);gc_io::expect_word(in,cols_);gc_io::expect_word(in,b);
+                gc_io::expect_word(in,options_.seed);gc_io::expect_word(in,options_.trials);gc_io::expect_word(in,direct_square_);
+                gc_io::expect_word(in,options_.holdout);gc_io::expect_word(in,options_.incremental_recurrence);gc_io::expect_word(in,options_.recurrence_check_interval);
+                first_attempt=gc_io::read_word(in);result.rank_estimate.rank=gc_io::read_word(in);
+                result.rank_estimate.nullity=gc_io::read_word(in);basis_size=gc_io::read_word(in);
+                degree=gc_io::read_word(in);count=gc_io::read_word(in);
                 if(result.rank_estimate.rank>cols_ || result.rank_estimate.nullity!=cols_-result.rank_estimate.rank
                     || basis_size>=result.rank_estimate.nullity || !count || count!=std::min(b,result.rank_estimate.nullity-basis_size)
                     || degree>cols_ || first_attempt>=(result.rank_estimate.nullity+b-1)/b+options_.trials)
-                    gc_io::fail("invalid nullspace reconstruction metadata");
-                const auto trials=in.word();
-                if(trials!=options_.trials)gc_io::fail("invalid saved rank trials");
+                    std::abort();
+                const auto trials=gc_io::read_word(in);
+                if(trials!=options_.trials)std::abort();
                 result.rank_estimate.trial_ranks.resize(trials);
-                in.integers<std::size_t>("trial-ranks",result.rank_estimate.trial_ranks);
-                const auto size=in.word();
-                if(size>100000)gc_io::fail("invalid random state length");
-                std::string random_state(size,' ');in.bytes(random_state.data(),size);
-                if(!rng.load(random_state))gc_io::fail("invalid random generator state");
-            });
-            pivots.resize(basis_size);in.integers<std::size_t>("basis-pivots",pivots);
-            for(auto pivot:pivots)if(pivot>=cols_)gc_io::fail("invalid saved pivot");
+                gc_io::read_array<std::size_t>(in,"trial-ranks",result.rank_estimate.trial_ranks);
+                const auto size=gc_io::read_word(in);
+                if(size>100000)std::abort();
+                std::string random_state(size,' ');gc_io::read_bytes(in,random_state.data(),size);
+                if(!rng.load(random_state))std::abort();
+            }
+            pivots.resize(basis_size);gc_io::read_array<std::size_t>(in,"basis-pivots",pivots);
+            for(auto pivot:pivots)if(pivot>=cols_)std::abort();
             result.basis.resize(basis_size);
             for(auto& vector:result.basis) {
-                vector.resize(cols_);in.template block<K>("verified-basis-vector",vector,cols_,1);
+                vector.resize(cols_);gc_io::read_block<K>(in,"verified-basis-vector",vector,cols_,1);
             }
             // Reattach callbacks; saved diagonals replace the dummy generated ones.
             auto dummy_rng=rng;restored_p=precondition(dummy_rng,true);
             auto& p=*restored_p;
-            in.template block<K>("left-diagonal",p.left,p.left.size(),1);
-            in.template block<K>("right-diagonal",p.right,p.right.size(),1);
+            gc_io::read_block<K>(in,"left-diagonal",p.left,p.left.size(),1);
+            gc_io::read_block<K>(in,"right-diagonal",p.right,p.right.size(),1);
             restored_v.resize(cols_*b);restored_initial.resize(cols_*b);restored_weights.resize(b*count);
-            in.template block<K>("starting-vectors",restored_v,cols_,b);
-            in.template block<K>("initial",restored_initial,cols_,b);
-            in.template block<K>("reconstruction-weights",restored_weights,b,count);
-            restored_gen.emplace(b,degree);restored_gen->load(in);
-            restored_state.emplace(cols_,count,degree);restored_state->load(in);in.finish();
+            gc_io::read_block<K>(in,"starting-vectors",restored_v,cols_,b);
+            gc_io::read_block<K>(in,"initial",restored_initial,cols_,b);
+            gc_io::read_block<K>(in,"reconstruction-weights",restored_weights,b,count);
+            restored_gen.emplace(b,degree);gc_io::deserialize_into(in,*restored_gen);
+            restored_state.emplace(cols_,count,degree);gc_io::deserialize_into(in,*restored_state);in.finish();
             Block check(cols_*b);p.apply(restored_v,check,b);
-            if(check!=restored_initial)gc_io::fail("reconstruction checkpoint operator mismatch");
+            if(check!=restored_initial)std::abort();
             if(options_.log)*options_.log << "reconstruction resumed remaining=" << restored_state->remaining << std::endl;
         } else if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
             && gc_io::exists(options_.checkpoint_path.string()+".rank"))
@@ -668,29 +663,29 @@ public:
             for(std::size_t i=0;i<b;++i)
                 for(std::size_t j=0;j<count;++j)selected[i*count+j]=weights[i*b+j];
             if(restored_state && selected!=restored_weights)
-                gc_io::fail("reconstruction weights mismatch");
+                std::abort();
             const auto save_reconstruction=[&](const Reconstruction& state) {
                 if(options_.checkpoint_path.empty())return;
-                block_wiedemann_detail::checkpoint_output out(reconstruction_path);
-                out.section("nullspace-reconstruction",[&] {
-                    out.word(1);out.word(rows_);out.word(cols_);out.word(b);
-                    out.word(options_.seed);out.word(options_.trials);out.word(direct_square_);
-                    out.word(options_.holdout);out.word(options_.incremental_recurrence);out.word(options_.recurrence_check_interval);
-                    out.word(attempt);out.word(result.rank_estimate.rank);out.word(target);
-                    out.word(result.basis.size());out.word(state.degree);out.word(count);
-                    out.word(result.rank_estimate.trial_ranks.size());
-                    out.integers<std::size_t>("trial-ranks",result.rank_estimate.trial_ranks);
+                gc_io::checkpoint_output out(reconstruction_path);
+                gc_io::header(out,"nullspace-reconstruction",{1}); {
+                    gc_io::write_word(out,1);gc_io::write_word(out,rows_);gc_io::write_word(out,cols_);gc_io::write_word(out,b);
+                    gc_io::write_word(out,options_.seed);gc_io::write_word(out,options_.trials);gc_io::write_word(out,direct_square_);
+                    gc_io::write_word(out,options_.holdout);gc_io::write_word(out,options_.incremental_recurrence);gc_io::write_word(out,options_.recurrence_check_interval);
+                    gc_io::write_word(out,attempt);gc_io::write_word(out,result.rank_estimate.rank);gc_io::write_word(out,target);
+                    gc_io::write_word(out,result.basis.size());gc_io::write_word(out,state.degree);gc_io::write_word(out,count);
+                    gc_io::write_word(out,result.rank_estimate.trial_ranks.size());
+                    gc_io::write_array<std::size_t>(out,"trial-ranks",result.rank_estimate.trial_ranks);
                     const auto random_state=rng.save();
-                    out.word(random_state.size());out.bytes(random_state.data(),random_state.size());
-                });
-                out.integers<std::size_t>("basis-pivots",pivots);
-                for(const auto& vector:result.basis)out.template block<K>("verified-basis-vector",vector,cols_,1);
-                out.template block<K>("left-diagonal",p.left,p.left.size(),1);
-                out.template block<K>("right-diagonal",p.right,p.right.size(),1);
-                out.template block<K>("starting-vectors",v,cols_,b);
-                out.template block<K>("initial",initial,cols_,b);
-                out.template block<K>("reconstruction-weights",selected,b,count);
-                gen->save(out);state.save(out);out.finish();
+                    gc_io::write_word(out,random_state.size());out.write(random_state.data(),random_state.size());
+                }
+                gc_io::write_array<std::size_t>(out,"basis-pivots",pivots);
+                for(const auto& vector:result.basis)gc_io::write_block<K>(out,"verified-basis-vector",vector,cols_,1);
+                gc_io::write_block<K>(out,"left-diagonal",p.left,p.left.size(),1);
+                gc_io::write_block<K>(out,"right-diagonal",p.right,p.right.size(),1);
+                gc_io::write_block<K>(out,"starting-vectors",v,cols_,b);
+                gc_io::write_block<K>(out,"initial",initial,cols_,b);
+                gc_io::write_block<K>(out,"reconstruction-weights",selected,b,count);
+                gc_io::serialize(out,*gen);gc_io::serialize(out,state);out.finish();
                 if(options_.log)*options_.log << "checkpoint saved phase=reconstruction remaining=" << state.remaining << std::endl;
                 if(options_.on_checkpoint)options_.on_checkpoint("reconstruction");
             };
@@ -731,7 +726,7 @@ public:
     // Returns only solutions verified against the ORIGINAL rectangular matrix.
     // No solution found is inconclusive, not a proof of inconsistency.
     std::vector<DomainVec> solve_MX_equals_y(const ImageVec& rhs) const {
-        if(direct_square_)gc_io::fail("direct square mode supports rank and nullspace only");
+        if(direct_square_)std::abort();
         std::vector<DomainVec> solutions;
         bool zero=true;for(std::size_t i=0;i<rows_;++i)zero &= rhs[i]==K{};
         if(zero) {solutions.push_back(std::make_unique<K[]>(cols_));return solutions;}

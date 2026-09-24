@@ -8,7 +8,7 @@
 
 #include <ostream>
 #include <random>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <type_traits>
 
@@ -39,7 +39,7 @@ private:
 
 	static Storage make_storage(arbInt numerator, arbInt denominator) {
 		if (denominator == 0) {
-			gc_io::fail("division by zero");
+			std::abort();
 		}
 		if (denominator < 0) {
 			numerator = -numerator;
@@ -121,7 +121,7 @@ public:
 
 	Q operator/(const Q& o) const {
 		if (o.value_ == 0) {
-			gc_io::fail("division by zero");
+			std::abort();
 		}
 		return Q(value_ / o.value_);
 	}
@@ -131,7 +131,7 @@ public:
 
 	Q inv() const {
 		if (value_ == 0) {
-			gc_io::fail("division by zero");
+			std::abort();
 		}
 		return Q(value_.denominator(), value_.numerator());
 	}

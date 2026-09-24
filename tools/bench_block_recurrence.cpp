@@ -1,6 +1,6 @@
 #include "IO/Text.hpp"
 #include "IO/File.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <chrono>
 #include <iomanip>
 #include <iostream>
@@ -27,7 +27,7 @@ auto canonical(std::vector<std::vector<K>> basis) {
         }
         ++rank;
     }
-    if(rank!=basis.size())gc_io::fail("dependent output vectors");
+    if(rank!=basis.size())std::abort();
     return basis;
 }
 void report(const char* name,int repeat,std::uint64_t seed,bool incremental,
@@ -57,10 +57,10 @@ void graphs(const char* directory,int repeats) {
             const auto started=std::chrono::steady_clock::now();
             auto result=solver.nullspace();
             const auto elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
-            if(!result.complete)gc_io::fail("incomplete graph nullspace");
+            if(!result.complete)std::abort();
             GraphHomology::convert_natural_representatives<K>(result.basis,w.down,adjoints);
             auto normalized=canonical(result.basis);
-            if(expected && *expected!=normalized)gc_io::fail("batch/incremental nullspaces differ");
+            if(expected && *expected!=normalized)std::abort();
             expected=std::move(normalized);
             report(P==GraphHomology::Parity::even?"L8_V12_even":"L8_V12_odd",repeat,seed,incremental,
                 solver,elapsed,result.rank_estimate.rank,result.basis.size());
@@ -80,7 +80,7 @@ void diagonal(int repeats,std::size_t rank) {
         const auto started=std::chrono::steady_clock::now();
         const auto result=solver.rank();
         const auto elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
-        if(result.rank!=rank)gc_io::fail("incorrect diagonal rank");
+        if(result.rank!=rank)std::abort();
         report(rank==64?"diagonal_rank64":"diagonal_rank2047",repeat,options.seed,incremental,
             solver,elapsed,result.rank,result.nullity);
     }
@@ -89,7 +89,7 @@ int main(int argc,char** argv) {
     if(argc<2 || argc>3)return 2;
     {
         const int repeats=argc==3?gc_io::number<int>(argv[2]):3;
-        if(repeats<1)gc_io::fail("positive repeat count required");
+        if(repeats<1)std::abort();
         std::cout << std::setprecision(9)
             << "case,repeat,seed,mode,moments,training,validation_attempts,operator_applications,sequence_seconds,recurrence_seconds,reconstruction_seconds,total_seconds,rank,nullity\n";
         diagonal(repeats,64);

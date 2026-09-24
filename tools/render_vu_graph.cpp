@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -40,7 +40,7 @@ std::vector<bool> parse_sequence(const std::string& text) {
 			case '-':
 				break;
 			default:
-				gc_io::fail("sequence may only use 0/1 or L/R");
+				std::abort();
 		}
 	}
 	return sequence;
@@ -158,7 +158,7 @@ std::vector<Point> build_positions(const std::vector<bool>& sequence, bool inclu
 		const double dy = b.y - a.y;
 		const double chord = std::sqrt(dx * dx + dy * dy);
 		if (chord == 0.0) {
-			gc_io::fail("arc endpoints coincide in placement algorithm");
+			std::abort();
 		}
 		const double ux = dx / chord;
 		const double uy = dy / chord;
@@ -205,7 +205,7 @@ int dispatch_render(
 		write_tikz_picture(tikz_path, graph, build_positions(sequence, true, n_vertices));
 		return 0;
 	}
-	gc_io::fail("family must be V or U");
+	std::abort();
 }
 
 int render_for_n(
@@ -230,7 +230,7 @@ int render_for_n(
 		case 27: return dispatch_render<27>(family, sequence, output_path, graph_name);
 		case 29: return dispatch_render<29>(family, sequence, output_path, graph_name);
 		default:
-			gc_io::fail("unsupported N for renderer");
+			std::abort();
 	}
 }
 

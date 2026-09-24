@@ -1,87 +1,61 @@
-# I/O and errors
+# I/O
 
-Project builds use `-fno-exceptions`. Fatal input, dimension, corruption, and I/O
-errors call `gc_io::fail`: write a diagnostic to stderr and exit with status 1.
-Recoverable operations retain their existing bool/optional/status results.
-Checkpoint capacity failures save before exiting; restart with more capacity.
-Tests check rejection and interruption in child processes, then resume from disk.
+| File | Responsibility |
+|---|---|
+| `File.hpp` | Buffered byte input/output. Small reads share 64 KiB; large reads bypass the buffer. |
+| `Serialization.hpp` | Optional object concepts, versioned headers, and header/raw dispatch. |
+| `Checkpoint.hpp` | CRC32C verification and temporary-file publication, using the same byte I/O and object serializers. |
+| `Text.hpp` | Text parsing/formatting used by tools, reports, and metadata. |
+| `Filesystem.hpp` | Checked directory creation, removal, copying, and renaming. |
 
-The serialization stack has three parts:
-
-- `File.hpp`: buffered `pread` and `fwrite`. Small reads share one lazily allocated
-  64 KiB buffer; reads of at least 64 KiB bypass it and fill caller-owned memory
-  directly. `read_at` leaves the sequential cursor unchanged. Short/interrupted
-  reads are handled. `contents()` optionally loads the whole file separately.
-  Input files must remain unchanged while open; buffered bytes are a cached view.
-- `Archive.hpp`: headers, typed sections, field metadata and CRC32C, all using
-  `File.hpp`. Array payloads stream directly from/to their existing allocations.
-  Checksum verification uses a fixed 64 KiB buffer, not a full archive copy.
-- Component serializers: graph records, sparse matrices, vector blocks and solver
-  state define their own layouts on top of those shared operations. Raw graph
-  files remain headerless half-edge bytes.
-
-Output `flush()` makes buffered writes visible; `sync()` explicitly requests durable
-storage with `fsync`. Closing ordinary output does not force disk synchronization.
-Archives sync and close their temporary file before renaming it; checkpoint slot
-selection remains the responsibility of the checkpoint manager. The archive byte
-format and version are unchanged, including checksums.
-
-`Text.hpp` contains text parsing and formatting for metadata and tools, separate
-from binary serialization.
-
-`Filesystem.hpp` supplies shared directory and file operations. Directory creation
-retains mode 0700; recursive removal uses the standard error-code overload and
-never follows symlinks. Kernel memory-budget files use checked `read`, because
-procfs/cgroup files do not have ordinary file sizes.
-C++ streams are used only for diagnostic/progress logs and log-capture tests.
-
-`LinearProbeTable.hpp` uses `linear_probe_set` to index stable keyed values.
-Its sorted pointer index retains deterministic stage/group iteration; keys are
-immutable. Removing a stage rebuilds the small index, not the stored graph sets.
+Invalid headers, data, mathematical invariants and fatal I/O failures call
+`std::abort()` directly. There is no error-reporting layer.
 
 ## Composable object serialization
 
-`Serialization.hpp` defines optional `Serializable` and `Deserializable` concepts:
-
 ```cpp
-static void serialize_header(gc_io::output&);
-void serialize_raw(gc_io::output&) const;
-static void deserialize_header(gc_io::input&); // checks the expected type/encoding
-static T deserialize_raw(gc_io::input&);
+template<class Stream> static void T::serialize_header(Stream&);
+void T::serialize_raw(gc_io::output&) const;
+static T T::deserialize_raw(gc_io::input&);
 ```
 
-Use `gc_io::serialize(out, value)` and `gc_io::deserialize<T>(in)` to write/check
-all headers before processing the raw payload. They operate on one object at the
-current cursor; multiple objects can share a file. For a single-object file,
-`in.peek() == -1` checks that there are no trailing bytes. Raw methods alone assume
-the enclosing caller has already written/checked the header.
+Each type defines its header once. It calls `gc_io::header(io, identifier, params)`
+and its template arguments' header methods. Output writes those values; input
+checks the same values. There is no separate reader-side header definition.
 
-Headers encode: an unsigned 64-bit little-endian identifier length, identifier
-bytes, an unsigned 64-bit little-endian parameter count, then parameter words of
-the same width and byte order. The first parameter is the format version (1).
-Type identifiers are explicit strings, independent of compiler names/reflection.
+`gc_io::serialize(out, value)` writes the header, then the payload.
+`gc_io::deserialize<T>(in)` validates the header, then reads the payload.
+Both operate at the current cursor. `in.peek() == -1` checks for trailing data.
+Serialization methods are optional; ordinary algebra does not require them.
 
-- `Graph`: version, vertices, edges, outgoing hairs, incoming hairs, c, d,
-  endpoint width, then the field type's header. Signed c/d values are converted
-  modulo 2^64. Raw data is exactly the ordered half-edge array, one byte per entry.
-- Each supported prime field: class identifier, version, prime, coefficient width
-  in bytes, native byte order (0=little, 1=big). Raw data is its canonical unsigned
-  residue using `serialized_value_type`. Readers reject incompatible encodings
-  and residues outside the field; they do not silently reduce invalid values.
-- `BasisElement`: version, followed by its value and coefficient type headers.
-  Raw data is the value payload followed by the coefficient payload, without padding.
-- `LinComb`: version and count width (8), followed by the element header once.
-  Raw data is the little-endian 64-bit term count followed by element payloads.
-- `GC`: delegates both header and raw data directly to LinComb. The two types
-  have identical file formats and can read each other's output.
+Headers contain a uint64 identifier length, identifier bytes, a uint64 parameter
+count, then uint64 parameters. These integers are little-endian; the first
+parameter is version 1. Identifiers are explicit, not generated from compiler names.
 
-Deserialization retains term order, duplicate terms, zero coefficients and graph
-orientation. It does not invoke standardization or merging. LinComb reserves its
-term storage once from the saved count. Serialization methods are constrained
-individually: ordinary BasisElement/LinComb algebra needs no serialization support.
-The deprecated Boost rational type is not extended.
+| Type | Header after identifier | Raw payload |
+|---|---|---|
+| `Graph` | Version, V, E, outgoing/incoming hairs, c, d, endpoint byte width; field header | Ordered half-edge bytes |
+| Prime field | Version, prime, coefficient byte width, byte order (0=little, 1=big) | Canonical unsigned residue in `serialized_value_type` |
+| `BasisElement<T,K>` | Version; T header; K header | T payload, then K payload |
+| `LinComb<T,K>` | Version, count width (8); element header once | Little-endian uint64 term count, then element payloads |
+| `GC` | Exactly its LinComb header | Exactly its LinComb payload |
 
-This is a new object format. It does not replace or reinterpret existing checkpoint,
-headerless graph, TSV or GCRES001 result files. These object methods do not add a
-checksum; the versioned header checks are type/encoding checks, not corruption
-checks for otherwise valid payloads.
+Signed c/d parameters are converted modulo 2^64. Records have no padding.
+Readers preserve order, duplicate terms, zero coefficients, and graph orientation.
+They reject incompatible headers, truncated reads, invalid endpoints and residues.
+Bare object files have no checksum. Checkpoints wrap these serializers with a
+`GCCheckpoint` version-1 header and an eight-byte CRC32C trailer. Old checkpoints
+are not supported. The saved LinComb representatives keep their existing format.
+
+Context-dependent solver state implements an in-place `deserialize_raw(in)`.
+`gc_io::deserialize_into(in, state)` checks its static header before restoring into
+the existing allocation, including when the new workspace has larger capacity.
+
+## File operations
+
+`flush()` drains output buffering; `sync()` also calls fsync. Ordinary close does
+not force disk synchronization. Checkpoints checksum and sync/close a temporary file before rename.
+`read_at()` does not move the sequential cursor. `contents()` allocates a separate
+whole-file copy; ordinary small reads allocate only the reusable buffer. Input
+files must remain unchanged while open. `read_text()` handles procfs/cgroup files
+whose reported size does not describe their contents.

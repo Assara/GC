@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "IO/Text.hpp"
 #include "coalgebra_utils.hpp"
 #include "examplegraphs.hpp"
@@ -17,23 +18,23 @@ template<class Basis>
 Basis read_basis(const std::filesystem::path& path) {
     Basis basis;
     gc_io::input in(path);
-    if(!in)gc_io::fail("cannot read basis: "+path.string());
+    if(!in)std::abort();
     std::string line;gc_io::getline(in,line);
-    if(line!="basis_id\tordered_directed_edges")gc_io::fail("unexpected basis header");
+    if(line!="basis_id\tordered_directed_edges")std::abort();
     while(gc_io::getline(in,line)) {
         gc_io::tokens tokens(line);
-        if(gc_io::number<std::size_t>(tokens.next())!=basis.graphs.size())gc_io::fail("basis enumeration mismatch");
+        if(gc_io::number<std::size_t>(tokens.next())!=basis.graphs.size())std::abort();
         typename Basis::G g;
         for(Int e=0;e<Basis::G::N_EDGES_;++e) {
             auto edge=tokens.next();auto comma=edge.find(',');
-            if(comma==std::string_view::npos)gc_io::fail("invalid edge");
+            if(comma==std::string_view::npos)std::abort();
             auto u=gc_io::number<unsigned>(edge.substr(0,comma));
             auto v=gc_io::number<unsigned>(edge.substr(comma+1));
-            if(u>=Basis::G::N_VERTICES_ || v>=Basis::G::N_VERTICES_ || u==v)gc_io::fail("invalid endpoint");
+            if(u>=Basis::G::N_VERTICES_ || v>=Basis::G::N_VERTICES_ || u==v)std::abort();
             g.setEdge(e,u,v);
         }
-        if(!tokens.next().empty())gc_io::fail("extra basis fields");
-        if(!basis.graphs.empty() && !(basis.graphs.back().half_edges<g.half_edges))gc_io::fail("unsorted basis");
+        if(!tokens.next().empty())std::abort();
+        if(!basis.graphs.empty() && !(basis.graphs.back().half_edges<g.half_edges))std::abort();
         basis.graphs.push_back(g);
     }
     return basis;
@@ -41,13 +42,13 @@ Basis read_basis(const std::filesystem::path& path) {
 
 std::vector<std::vector<F>> read_vectors(const std::filesystem::path& path,std::size_t n,std::size_t count) {
     std::vector<std::vector<F>> result(count,std::vector<F>(n));
-    gc_io::input in(path);if(!in)gc_io::fail("cannot read vectors");
+    gc_io::input in(path);if(!in)std::abort();
     std::string line;gc_io::getline(in,line);
-    if(line!="vector_id\tbasis_id\tcoefficient_mod_p")gc_io::fail("unexpected vector header");
+    if(line!="vector_id\tbasis_id\tcoefficient_mod_p")std::abort();
     while(gc_io::getline(in,line)) {
         gc_io::tokens t(line);auto j=gc_io::number<std::size_t>(t.next());
         auto i=gc_io::number<std::size_t>(t.next());auto c=gc_io::number<unsigned>(t.next());
-        if(j>=count || i>=n || !c || c>=F::characteristic() || result[j][i]!=F{} || !t.next().empty())gc_io::fail("invalid vector entry");
+        if(j>=count || i>=n || !c || c>=F::characteristic() || result[j][i]!=F{} || !t.next().empty())std::abort();
         result[j][i]=F(c);
     }
     return result;
@@ -55,29 +56,29 @@ std::vector<std::vector<F>> read_vectors(const std::filesystem::path& path,std::
 
 std::vector<F> read_aut(const std::filesystem::path& path,std::size_t n) {
     std::vector<F> result;result.reserve(n);
-    gc_io::input in(path);if(!in)gc_io::fail("cannot read automorphisms");
+    gc_io::input in(path);if(!in)std::abort();
     std::string line;gc_io::getline(in,line);
-    if(line!="basis_id\tautomorphism_order")gc_io::fail("unexpected automorphism header");
+    if(line!="basis_id\tautomorphism_order")std::abort();
     while(gc_io::getline(in,line)) {
         gc_io::tokens t(line);auto i=gc_io::number<std::size_t>(t.next());
         auto a=gc_io::number<std::uint64_t>(t.next());
-        if(i!=result.size() || !a || a%F::characteristic()==0)gc_io::fail("invalid automorphism order");
+        if(i!=result.size() || !a || a%F::characteristic()==0)std::abort();
         result.emplace_back(a%F::characteristic());
     }
-    if(result.size()!=n)gc_io::fail("automorphism dimension mismatch");
+    if(result.size()!=n)std::abort();
     return result;
 }
 
 void write_vector(const std::filesystem::path& path,const std::vector<F>& x) {
     gc_io::output out(path);out.append("vector_id\tbasis_id\tcoefficient_mod_p\n");
     for(std::size_t i=0;i<x.size();++i)if(x[i]!=F{})out.append(0,'\t',i,'\t',x[i].value(),'\n');
-    out.close();if(!out)gc_io::fail("vector write failed");
+    out.close();if(!out)std::abort();
 }
 
 int main(int argc,char** argv) {
-    if(argc!=5)gc_io::fail("Usage: bracket_l5_w9 W9_RESULT L10_RESULT L10_GRAPH_DIRECTORY OUTPUT_DIRECTORY");
+    if(argc!=5)std::abort();
     const std::filesystem::path source_path=argv[1],target_path=argv[2],graphs=argv[3],out=argv[4];
-    if(!gc_io::create_directory(out))gc_io::fail("output directory already exists");
+    if(!gc_io::create_directory(out))std::abort();
     const auto start=Clock::now();
     auto elapsed=[&]{return std::chrono::duration<double>(Clock::now()-start).count();};
     std::cout<<"phase=load prime="<<F::characteristic()<<" threads=8"<<std::endl;
@@ -139,14 +140,14 @@ int main(int argc,char** argv) {
         if(sum!=F{})++residual;
     }
     std::cout<<"splitting_residual_nonzeros="<<residual<<" elapsed_seconds="<<elapsed()<<std::endl;
-    if(residual)gc_io::fail("bracket is not natural-splitting closed; raw result retained for convention diagnosis");
+    if(residual)std::abort();
     F g00{},g01{},g11{},q0{},q1{};
     for(std::size_t i=0;i<target.size();++i) {
         g00+=aut[i]*h[0][i]*h[0][i];g01+=aut[i]*h[0][i]*h[1][i];g11+=aut[i]*h[1][i]*h[1][i];
         q0+=aut[i]*h[0][i]*bracket[i];q1+=aut[i]*h[1][i]*bracket[i];
     }
     const auto determinant=g00*g11-g01*g01;
-    if(determinant==F{})gc_io::fail("singular harmonic Gram matrix");
+    if(determinant==F{})std::abort();
     const auto a0=(g11*q0-g01*q1)/determinant,a1=(g00*q1-g01*q0)/determinant;
     const auto bracket_norm=a0*q0+a1*q1;
     // Orthogonal separation is possible only for a non-isotropic bracket line.
@@ -169,6 +170,6 @@ int main(int argc,char** argv) {
         "\nbracket_weighted_norm=",bracket_norm.value(),"\ncomplement_coordinates=",c0.value(),",",c1.value(),
         "\ncomplement_orthogonal=",bracket_norm!=F{}," (pairing choice, not an intrinsic class identification)\n",
         "projection_assumes_saved_harmonic_basis_complete=true\nelapsed_seconds=",elapsed(),'\n');
-    metadata.close();if(!metadata)gc_io::fail("metadata write failed");
+    metadata.close();if(!metadata)std::abort();
     std::cout<<"complete=true bracket_coordinates="<<a0.value()<<','<<a1.value()<<" elapsed_seconds="<<elapsed()<<std::endl;
 }

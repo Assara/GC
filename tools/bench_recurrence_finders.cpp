@@ -1,6 +1,6 @@
 #include "IO/Text.hpp"
 #include "IO/File.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <chrono>
 #include <iostream>
 #include "types.hpp"
@@ -11,10 +11,10 @@ using K=fieldType;
 using Clock=std::chrono::steady_clock;
 int main(int argc,char** argv) {
     {
-        if(argc<2 || argc>6)gc_io::fail("usage: bench_recurrence_finders SEQUENCE [REPEATS=3 [THREADS=8 [LEAF=16 [MULTIPLY_LEAF=8]]]]");
+        if(argc<2 || argc>6)std::abort();
         const auto repeats=argc>2?gc_io::number<unsigned long>(argv[2]):3,threads=argc>3?gc_io::number<unsigned long>(argv[3]):8,
             leaf=argc>4?gc_io::number<unsigned long>(argv[4]):16,multiply_leaf=argc>5?gc_io::number<unsigned long>(argv[5]):8;
-        if(!repeats || !threads || !leaf || !multiply_leaf)gc_io::fail("options must be positive");
+        if(!repeats || !threads || !leaf || !multiply_leaf)std::abort();
         auto input=recurrence_sequence<K>::load(argv[1]);
         const auto b=input.moments.block_size(),training=input.training;
         std::cout<<"finder,repeat,block,training,holdout,threads,setup_seconds,construction_seconds,validation_seconds,workspace_bytes,accepted,degree_sum\n";
@@ -38,10 +38,10 @@ int main(int argc,char** argv) {
                 std::size_t degree=0;
                 if(accepted)for(std::size_t r=0;r<b;++r)degree+=result.degree(r);
                 if(reference_accepted) {
-                    if(*reference_accepted!=accepted)gc_io::fail("finders disagree on acceptance");
+                    if(*reference_accepted!=accepted)std::abort();
                     if(accepted)for(std::size_t r=0;r<b;++r)
                         if(result.degree(r)!=reference_result->degree(r) || !std::ranges::equal(result.row(r),reference_result->row(r)))
-                            gc_io::fail("finders returned different recurrences");
+                            std::abort();
                 } else {reference_accepted=accepted;if(accepted)reference_result.emplace(std::move(result));}
                 std::cout<<(divide?"divide-conquer":"reference")<<','<<repeat<<','<<b<<','<<training<<','
                     <<input.moments.size()-training<<','<<threads<<','

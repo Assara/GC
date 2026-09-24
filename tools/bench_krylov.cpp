@@ -1,4 +1,4 @@
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <chrono>
 #include <iostream>
 #include <random>
@@ -15,7 +15,7 @@ using K=fieldType;
 using Clock=std::chrono::steady_clock;
 int main(int argc,char** argv) {
  {
-  if(argc!=2)gc_io::fail("usage: bench_krylov GRAPH_DIRECTORY");
+  if(argc!=2)std::abort();
   constexpr std::size_t b=8,steps=32;constexpr int threads=8;
   auto start=Clock::now();
   std::cerr<<"building graph matrices"<<std::endl;

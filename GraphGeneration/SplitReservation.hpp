@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include "IO/Filesystem.hpp"
 #include <limits>
-#include "IO/Error.hpp"
 #include <string>
 #include <string_view>
 #include "LinearProbeSet.hpp"
@@ -67,7 +66,7 @@ inline std::size_t split_reservation_budget() {
         constexpr std::size_t unit = 1024 * 1024;
         if (error != std::errc{} || end != input.data() + input.size()
             || mib > std::numeric_limits<std::size_t>::max() / unit)
-            gc_io::fail("GC_TRIANGLE_RESERVE_MIB must be a nonnegative integer");
+            std::abort();
         budget = std::min(budget, mib * unit);
     }
     return budget;

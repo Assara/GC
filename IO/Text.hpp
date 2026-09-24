@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 #include "File.hpp"
 #include <charconv>
 #include <type_traits>
@@ -23,11 +24,11 @@ template <class T> T number(std::string_view text, std::size_t *consumed = nullp
     if (!text.empty() && text.front() == '+')
         text.remove_prefix(1);
     if (text.empty())
-        fail("empty numeric input");
+        std::abort();
     T value{};
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
     if (error != std::errc{} || (!consumed && end != text.data() + text.size()))
-        fail("invalid numeric input: " + std::string(text));
+        std::abort();
     if (consumed)
         *consumed = original - text.size() + std::size_t(end - text.data());
     return value;
@@ -89,7 +90,7 @@ template <class Destination, class T> void append_one(Destination &out, const T 
                 return std::to_chars(buffer, buffer + sizeof(buffer), value);
         }();
         if (result.ec != std::errc{})
-            fail("numeric formatting failed");
+            std::abort();
         out.write(buffer, result.ptr - buffer);
     } else if constexpr (requires {
                              value.numerator();
@@ -115,7 +116,7 @@ class text {
 };
 
 inline void output::fixed_precision(int digits) {
-    if (digits < 0 || digits > 18) fail("invalid decimal precision");
+    if (digits < 0 || digits > 18) std::abort();
     fixed_precision_ = digits;
 }
 template <class... T> void output::append(const T &...values) {

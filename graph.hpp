@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 #include "IO/Text.hpp"
 #include "IO/Serialization.hpp"
 
@@ -70,13 +71,10 @@ Int N_VERTICES,
 				}
 			}
 
-            static void serialize_header(gc_io::output& out) requires gc_io::Serializable<fieldType> {
-                gc_io::write_header(out,"Graph",{1,N_VERTICES,N_EDGES,N_OUT_HAIR,N_IN_HAIR,static_cast<std::uint64_t>(c),static_cast<std::uint64_t>(d),sizeof(Int)});
-                fieldType::serialize_header(out);
-            }
-            static void deserialize_header(gc_io::input& in) requires gc_io::Deserializable<fieldType> {
-                gc_io::check_header(in,"Graph",{1,N_VERTICES,N_EDGES,N_OUT_HAIR,N_IN_HAIR,static_cast<std::uint64_t>(c),static_cast<std::uint64_t>(d),sizeof(Int)});
-                fieldType::deserialize_header(in);
+            template<class Stream>
+            static void serialize_header(Stream& io) requires gc_io::HeaderFor<fieldType, Stream> {
+                gc_io::header(io,"Graph",{1,N_VERTICES,N_EDGES,N_OUT_HAIR,N_IN_HAIR,static_cast<std::uint64_t>(c),static_cast<std::uint64_t>(d),sizeof(Int)});
+                fieldType::serialize_header(io);
             }
             void serialize_raw(gc_io::output& out) const {
                 static_assert(sizeof(Int)==1);
@@ -86,7 +84,7 @@ Int N_VERTICES,
                 ThisGraph result;
                 gc_io::read_bytes(in,result.half_edges.data(),result.half_edges.size());
                 for(auto vertex:result.half_edges)
-                    if(vertex>=N_VERTICES)gc_io::fail("serialized graph endpoint out of range");
+                    if(vertex>=N_VERTICES)std::abort();
                 return result;
             }
 

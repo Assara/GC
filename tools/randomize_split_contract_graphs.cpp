@@ -6,7 +6,7 @@
 #include <filesystem>
 #include <iostream>
 #include <random>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -29,7 +29,7 @@ void write_graph_line(gc_io::output& out, const GraphType& graph) {
 std::uint64_t parse_number_of_graphs(const std::string& line) {
 	const std::string prefix = "number_of_graphs: ";
 	if (!line.starts_with(prefix)) {
-		gc_io::fail("expected number_of_graphs header");
+		std::abort();
 	}
 	return gc_io::number<unsigned long long>(line.substr(prefix.size()));
 }
@@ -42,7 +42,7 @@ GraphType parse_graph_line(const std::string& line) {
 	for (Int edge = 0; edge < GraphType::N_EDGES_; ++edge) {
 		pos = line.find('(', pos);
 		if (pos == std::string::npos) {
-			gc_io::fail("missing '(' while parsing graph line");
+			std::abort();
 		}
 		++pos;
 
@@ -51,7 +51,7 @@ GraphType parse_graph_line(const std::string& line) {
 		pos += next_pos;
 
 		if (pos >= line.size() || line[pos] != ',') {
-			gc_io::fail("missing ',' while parsing graph line");
+			std::abort();
 		}
 		++pos;
 
@@ -59,7 +59,7 @@ GraphType parse_graph_line(const std::string& line) {
 		pos += next_pos;
 
 		if (pos >= line.size() || line[pos] != ')') {
-			gc_io::fail("missing ')' while parsing graph line");
+			std::abort();
 		}
 		++pos;
 

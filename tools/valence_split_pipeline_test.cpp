@@ -1,6 +1,6 @@
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "GraphGeneration/TriangleSplitCommon.hpp"
 #include "GraphGeneration/ValenceSplitPlan.hpp"
 

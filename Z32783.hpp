@@ -2,7 +2,7 @@
 #include "IO/Serialization.hpp"
 #include <concepts>
 #include <cstdint>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <ostream>
 #include <random>
 #include <string>
@@ -100,7 +100,7 @@ class Z32783 {
 	Z32783& operator*=(Small scalar) { return *this = *this * scalar; }
 
 	Z32783 operator/(const Z32783& o) const {
-		if (o.v_ == 0) gc_io::fail("division by zero");
+		if (o.v_ == 0) std::abort();
 		return *this * o.inv();
 	}
 	Z32783& operator/=(const Z32783& o) {
@@ -110,7 +110,7 @@ class Z32783 {
 	// Multiplicative inverse via Fermat: a^(MOD-2) mod MOD
 	// Unrolled for (MOD-2) = 32781 = 0b1_0000_0000_0000_1101 (bits 0,2,3,15 set)
 	Z32783 inv() const {
-		if (v_ == 0) gc_io::fail("division by zero");
+		if (v_ == 0) std::abort();
 
 		Z32783 a(v_);      // v^1
 		a = a * a;              // v^2   (bit 1 = 0)
@@ -141,17 +141,15 @@ class Z32783 {
 		return r;  // v^(MOD-2) = v^{-1} mod MOD
 	}
 
-	static void serialize_header(gc_io::output& out) {
-        gc_io::write_header(out,"Z32783",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
-    }
-    static void deserialize_header(gc_io::input& in) {
-        gc_io::check_header(in,"Z32783",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
+	template<class Stream>
+	static void serialize_header(Stream& io) {
+        gc_io::header(io,"Z32783",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
     }
     void serialize_raw(gc_io::output& out) const { write_value(out,*this); }
     static Z32783 deserialize_raw(gc_io::input& in) {
         serialized_value_type storage;
         gc_io::read_bytes(in,&storage,sizeof(storage));
-        if(storage>=characteristic())gc_io::fail("invalid serialized field residue");
+        if(storage>=characteristic())std::abort();
         Z32783 result;result.v_=storage;return result;
     }
 

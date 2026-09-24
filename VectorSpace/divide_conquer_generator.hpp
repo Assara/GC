@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "block_minimal_generator.hpp"
 #include <bit>
 
@@ -15,7 +15,7 @@ class divide_conquer_generator {
         std::size_t used=0;
         explicit arena(std::size_t n):data(n) {}
         K* take(std::size_t n) {
-            if(n>data.size()-used)gc_io::fail("PM-Basis arena exhausted");
+            if(n>data.size()-used)std::abort();
             auto* p=data.data()+used;used+=n;std::fill_n(p,n,K{});return p;
         }
     };
@@ -33,12 +33,12 @@ class divide_conquer_generator {
     bool initialized_=false,finished_=false;
     using Progress=typename minimal_generator_state<K>::Progress;
     static std::size_t add(std::size_t a,std::size_t b) {
-        if(b>std::numeric_limits<std::size_t>::max()-a)gc_io::fail("PM-Basis size overflow");
+        if(b>std::numeric_limits<std::size_t>::max()-a)std::abort();
         return a+b;
     }
     static std::size_t mul(std::size_t a,std::size_t b){return recurrence_product(a,b);}
     static std::size_t padded(std::size_t n) {
-        if(n>std::bit_floor(std::numeric_limits<std::size_t>::max()))gc_io::fail("polynomial size overflow");
+        if(n>std::bit_floor(std::numeric_limits<std::size_t>::max()))std::abort();
         return std::bit_ceil(n);
     }
     static std::size_t karatsuba_space(std::size_t n,std::size_t a,std::size_t b,std::size_t c,std::size_t cutoff) {
@@ -110,7 +110,7 @@ class divide_conquer_generator {
     }
     void push(std::size_t order,std::size_t input,std::size_t output,
         std::size_t shift,std::size_t degrees,std::size_t indices) {
-        if((depth_+1)*slots>frames_.size())gc_io::fail("PM-Basis frame capacity exhausted");
+        if((depth_+1)*slots>frames_.size())std::abort();
         auto* frame=frames_.data()+depth_++*slots;std::fill_n(frame,slots,0);
         frame[order_s]=order;frame[input_s]=input;frame[output_s]=output;
         frame[shift_s]=shift;frame[degrees_s]=degrees;frame[indices_s]=indices;
@@ -182,31 +182,31 @@ class divide_conquer_generator {
             const auto* f=frames_.data()+d*slots;
             if(f[order_s]!=expected_order || f[input_s]!=input || f[output_s]!=output
                 || f[shift_s]!=shift || f[degrees_s]!=degrees || f[indices_s]!=index || f[mark_s]!=mark)
-                gc_io::fail("invalid PM-Basis checkpoint frame offsets");
+                std::abort();
             const auto phase=f[phase_s],l=expected_order/2,r=expected_order-l;
             if(expected_order<=leaf_) {
                 if(d+1!=depth_ || (phase!=0 && phase!=4) || f[step_s]>=expected_order
                     || (phase==0 && f[step_s]) || index+3*m_>indices_.size())
-                    gc_io::fail("invalid PM-Basis leaf frame");
+                    std::abort();
                 counted+=f[step_s];
             } else if(phase==0) {
-                if(d+1!=depth_ || f[step_s])gc_io::fail("invalid PM-Basis pending frame");
+                if(d+1!=depth_ || f[step_s])std::abort();
             } else {
-                if(phase>3 || f[step_s] || index+m_>indices_.size())gc_io::fail("invalid PM-Basis internal frame");
+                if(phase>3 || f[step_s] || index+m_>indices_.size())std::abort();
                 const auto left=arena_offset()+mark,right=left+(l+1)*m_*m_,residual=right+(r+1)*m_*m_;
                 if(f[left_s]!=left || f[right_s]!=right || f[residual_s]!=residual)
-                    gc_io::fail("invalid PM-Basis arena offsets");
+                    std::abort();
                 mark=residual+r*m_*b_-arena_offset();
-                if(mark>scratch_.used)gc_io::fail("invalid PM-Basis live arena");
+                if(mark>scratch_.used)std::abort();
                 if(d+1<depth_) {
                     if(phase==1){expected_order=l;output=left;degrees=index;}
                     else if(phase==3){counted+=l;expected_order=r;input=residual;output=right;shift=index;}
-                    else gc_io::fail("invalid PM-Basis child phase");
+                    else std::abort();
                     index+=m_;
                 } else counted+=phase==3 ? expected_order : l;
             }
         }
-        if(depth_ && (mark!=scratch_.used || counted!=completed_))gc_io::fail("inconsistent PM-Basis progress");
+        if(depth_ && (mark!=scratch_.used || counted!=completed_))std::abort();
     }
     std::uint64_t sequence_identity() const {
         // Identity guard, not a cryptographic operator/data certificate.
@@ -226,7 +226,7 @@ public:
          scratch_(leaf && multiply_leaf ? workspace(training,m_,b_,leaf,multiply_leaf) : 0),
          frames_(mul(add(std::bit_width(training),1),slots)) {
         if(!training || training>moments.size() || !leaf || !multiply_leaf || threads<1)
-            gc_io::fail("invalid PM-Basis configuration");
+            std::abort();
     }
     // One stable transition: frame setup, one leaf term, or one full product.
     // A callback may save and terminate the process to pause; all offsets already describe the
@@ -269,7 +269,7 @@ public:
             leaf_step(frame);
             if(frame[step_s]==order){scratch_.used=frame[mark_s];--depth_;}
             break;
-        default:gc_io::fail("invalid PM-Basis frame phase");
+        default:std::abort();
         }
         if(!depth_){finished_=true;import_basis();}
         return !finished_;
@@ -279,44 +279,43 @@ public:
     }
     bool complete() const {return finished_;}
     std::size_t processed_terms() const {return completed_;}
-    void save(serialization::archive_output& out) const {
-        out.section("pm-basis-state",[&] {
-            out.word(1);out.text(K::name());out.word(K::characteristic());out.word(sizeof(K));
-            out.word(b_);out.word(training_);out.word(leaf_);out.word(multiply_leaf_);
-            out.word(moments_.size());out.word(sequence_identity());out.word(initialized_);out.word(finished_);
-            out.word(completed_);out.word(depth_);out.word(scratch_.used);
-            if(initialized_) {
-                out.integers<std::size_t>("work-stack",std::span<const std::size_t>(frames_.data(),depth_*slots));
-                out.integers<std::size_t>("degree-workspace",indices_);
-                out.block<K>("partial-basis",basis_,(training_+1)*m_,m_);
-                out.block<K>("live-arena",std::span<const K>(scratch_.data.data(),scratch_.used),scratch_.used,1);
-            }
-        });
+    template<class Stream>
+    static void serialize_header(Stream& io) {
+        gc_io::header(io,"divide_conquer_generator",{1});
+        K::serialize_header(io);
     }
-    void load(serialization::archive_input& in) {
-        in.section("pm-basis-state",[&] {
-            in.expect(1);in.text(K::name());in.expect(K::characteristic());in.expect(sizeof(K));
-            in.expect(b_);in.expect(training_);in.expect(leaf_);in.expect(multiply_leaf_);
-            in.expect(moments_.size());in.expect(sequence_identity());
-            const auto initialized=in.word(),finished=in.word();
-            completed_=in.word();depth_=in.word();scratch_.used=in.word();
-            if(initialized>1 || finished>1 || completed_>training_ || depth_>frames_.size()/slots
-                || scratch_.used>scratch_.data.size() || (finished && (!initialized || depth_ || scratch_.used || completed_!=training_))
-                || (!initialized && (finished || completed_ || depth_ || scratch_.used))
-                || (initialized && !finished && !depth_))gc_io::fail("invalid PM-Basis checkpoint progress");
-            initialized_=initialized;finished_=finished;
-            if(initialized_) {
-                in.integers<std::size_t>("work-stack",std::span<std::size_t>(frames_.data(),depth_*slots));
-                in.integers<std::size_t>("degree-workspace",indices_);
-                in.block<K>("partial-basis",basis_,(training_+1)*m_,m_);
-                in.block<K>("live-arena",std::span<K>(scratch_.data.data(),scratch_.used),scratch_.used,1);
-                validate_frames();prepare_input();
-                if(finished_)import_basis();
-            }
-        });
+    void serialize_raw(gc_io::output& out) const {
+        gc_io::write_word(out,b_);gc_io::write_word(out,training_);gc_io::write_word(out,leaf_);gc_io::write_word(out,multiply_leaf_);
+        gc_io::write_word(out,moments_.size());gc_io::write_word(out,sequence_identity());gc_io::write_word(out,initialized_);gc_io::write_word(out,finished_);
+        gc_io::write_word(out,completed_);gc_io::write_word(out,depth_);gc_io::write_word(out,scratch_.used);
+        if(initialized_) {
+            gc_io::write_array<std::size_t>(out,"work-stack",std::span<const std::size_t>(frames_.data(),depth_*slots));
+            gc_io::write_array<std::size_t>(out,"degree-workspace",indices_);
+            gc_io::write_block<K>(out,"partial-basis",basis_,(training_+1)*m_,m_);
+            gc_io::write_block<K>(out,"live-arena",std::span<const K>(scratch_.data.data(),scratch_.used),scratch_.used,1);
+        }
+    }
+    void deserialize_raw(gc_io::input& in) {
+        gc_io::expect_word(in,b_);gc_io::expect_word(in,training_);gc_io::expect_word(in,leaf_);gc_io::expect_word(in,multiply_leaf_);
+        gc_io::expect_word(in,moments_.size());gc_io::expect_word(in,sequence_identity());
+        const auto initialized=gc_io::read_word(in),finished=gc_io::read_word(in);
+        completed_=gc_io::read_word(in);depth_=gc_io::read_word(in);scratch_.used=gc_io::read_word(in);
+        if(initialized>1 || finished>1 || completed_>training_ || depth_>frames_.size()/slots
+            || scratch_.used>scratch_.data.size() || (finished && (!initialized || depth_ || scratch_.used || completed_!=training_))
+            || (!initialized && (finished || completed_ || depth_ || scratch_.used))
+            || (initialized && !finished && !depth_))std::abort();
+        initialized_=initialized;finished_=finished;
+        if(initialized_) {
+            gc_io::read_array<std::size_t>(in,"work-stack",std::span<std::size_t>(frames_.data(),depth_*slots));
+            gc_io::read_array<std::size_t>(in,"degree-workspace",indices_);
+            gc_io::read_block<K>(in,"partial-basis",basis_,(training_+1)*m_,m_);
+            gc_io::read_block<K>(in,"live-arena",std::span<K>(scratch_.data.data(),scratch_.used),scratch_.used,1);
+            validate_frames();prepare_input();
+            if(finished_)import_basis();
+        }
     }
     bool generator(packed_generator<K>& result,const Progress& progress={}) {
-        if(!finished_)gc_io::fail("PM-Basis construction is incomplete");
+        if(!finished_)std::abort();
         return validation_.generator(result,progress);
     }
     std::size_t allocated_bytes() const {

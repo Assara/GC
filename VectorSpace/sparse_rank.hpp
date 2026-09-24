@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -115,37 +115,27 @@ private:
 
 	static std::size_t validated_domain_dim(const matrix_type& matrix) {
 		if (matrix.col_ptr_.empty()) {
-			gc_io::fail(
-				"compressed sparse matrix is missing its initial column offset"
-			);
+			std::abort();
 		}
 		if (matrix.col_ptr_.front() != typename matrix_type::offset_type{0}) {
-			gc_io::fail(
-				"compressed sparse matrix must begin at offset zero"
-			);
+			std::abort();
 		}
 
 		const std::size_t domain_dim = matrix.col_ptr_.size() - 1;
 		if (domain_dim
 			> static_cast<std::size_t>(std::numeric_limits<index_type>::max())) {
-			gc_io::fail(
-				"compressed sparse matrix domain exceeds its index type"
-			);
+			std::abort();
 		}
 
 		typename matrix_type::offset_type previous = 0;
 		for (const typename matrix_type::offset_type offset : matrix.col_ptr_) {
 			if (offset < previous || offset > matrix.rows_and_coeffs_.size()) {
-				gc_io::fail(
-					"compressed sparse matrix has invalid column offsets"
-				);
+				std::abort();
 			}
 			previous = offset;
 		}
 		if (matrix.col_ptr_.back() != matrix.rows_and_coeffs_.size()) {
-			gc_io::fail(
-				"compressed sparse matrix has unassigned stored entries"
-			);
+			std::abort();
 		}
 		return domain_dim;
 	}
@@ -165,9 +155,7 @@ private:
 		for (const auto& term : input) {
 			const index_type row = term.getValue();
 			if (row >= matrix.image_dim()) {
-				gc_io::fail(
-					"compressed sparse matrix contains an out-of-range row"
-				);
+				std::abort();
 			}
 			const Field coefficient = term.getCoefficient();
 			if (coefficient != Field{}) {

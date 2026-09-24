@@ -12,7 +12,7 @@
 #include "LinearProbeTable.hpp"
 #include <memory>
 #include <optional>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -57,28 +57,28 @@ inline linear_probe_table<int, std::size_t> read_triangle_seed_counts(const std:
     if (!gc_io::getline(manifest, line)
         || (line != "loop\tvertices\tedges\tcandidates\ttriangle_graphs\tseed_graphs\tseconds"
             && line != "loop\tvertices\tedges\tcandidates\ttriangle_graphs\tmin_degree_3\tseconds"))
-        gc_io::fail("expected triangle seed generator counts.tsv");
+        std::abort();
     while (gc_io::getline(manifest, line)) {
         int loop, vertices, edges;
         std::size_t candidates, total, seeds;
         double seconds;
         gc_io::tokens row(line);
         if (!row.read(loop, vertices, edges, candidates, total, seeds, seconds))
-            gc_io::fail("invalid triangle seed count row");
+            std::abort();
         if (loop == loop_number && vertices >= first_vertices && vertices <= max_vertices) {
             if (edges != vertices - 1 + loop || seeds > total
                 || !counts.emplace(vertices, seeds).second)
-                gc_io::fail("inconsistent triangle seed counts");
+                std::abort();
         }
     }
-    if (!manifest.eof()) gc_io::fail("failed reading seed counts");
+    if (!manifest.eof()) std::abort();
     // The unrestricted generator omits stages with no surviving triangle graphs.
     // Validate every listed file rather than assuming a dense range of stages.
     if (counts.empty())
-        gc_io::fail("missing triangle seed loop L=" + std::to_string(loop_number));
+        std::abort();
     for (const auto& [v, count] : counts)
         if (!gc_io::is_regular_file(triangle_seed_path(input, v)))
-            gc_io::fail("missing triangle seed stage V=" + std::to_string(v));
+            std::abort();
     return counts;
 }
 
@@ -176,13 +176,13 @@ std::size_t read_seeds(const std::string& path, Function consume) {
     }
     const auto valences = graph.valence_array();
     if (std::ranges::any_of(valences, [](Int d) { return d < 3; }))
-        gc_io::fail("use the minimum-degree-three seed files");
+        std::abort();
     for (int a = 0; a < V; ++a)
         for (int b = a + 1; b < V; ++b) {
             if (!adjacent[a][b]) continue;
             bool covered = false;
             for (int c = 0; c < V; ++c) covered |= adjacent[a][c] && adjacent[b][c];
-            if (!covered) gc_io::fail("seed edge is not covered by a triangle");
+            if (!covered) std::abort();
         }
     consume(graph);
     });

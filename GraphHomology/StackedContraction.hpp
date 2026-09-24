@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "ContractionMatrices.hpp"
 #include "VectorSpace/sparse_transpose.hpp"
 
@@ -14,8 +14,8 @@ struct StackedContraction {
     int threads;
     StackedContraction(const ContractionMatrix& a,const ContractionMatrix& b,int workers=8)
         :down(a),up(b),down_transpose(a),up_transpose(b),threads(workers) {
-        if(a.columns()!=b.rows)gc_io::fail("incompatible stacked differentials");
-        if(workers<1)gc_io::fail("thread count must be positive");
+        if(a.columns()!=b.rows)std::abort();
+        if(workers<1)std::abort();
     }
     std::size_t rows() const {return std::size_t(down.rows)+up.columns();}
     std::size_t columns() const {return down.columns();}

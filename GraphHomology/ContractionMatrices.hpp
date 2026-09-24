@@ -7,13 +7,13 @@
 #include <filesystem>
 #include <limits>
 #include <span>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include "graph.hpp"
 #include "VectorSpace/Field.hpp"
 #include "VectorSpace/OwnedArray.hpp"
-#include "IO/Archive.hpp"
+#include "IO/Checkpoint.hpp"
 #include "GraphGeneration/CutVertexSplitRule.hpp"
 
 namespace GraphHomology {
@@ -38,41 +38,41 @@ struct ContractionMatrixStorage {
             + row_indices.size() * sizeof(std::uint32_t)
             + coefficients.size() * sizeof(Coefficient);
     }
-    void save(VectorSpace::serialization::archive_output& out) const {
-        out.section("sparse-matrix", [&] {
-            out.word(1); // CSC layout
-            out.word(rows); out.word(columns()); out.word(nonzeros());
-            out.integers<std::size_t>("offsets", offsets);
-            out.integers<std::uint32_t>("row-indices", row_indices);
-            out.integers<Coefficient>("coefficients", coefficients);
-        });
+    template<class Stream>
+    static void serialize_header(Stream& io) {
+        gc_io::header(io,"ContractionMatrixStorage",{1,sizeof(Coefficient),std::is_signed_v<Coefficient>});
     }
-    static ContractionMatrixStorage load(VectorSpace::serialization::archive_input& in) {
+    void serialize_raw(gc_io::output& out) const {
+        gc_io::write_word(out,1); // CSC layout
+        gc_io::write_word(out,rows); gc_io::write_word(out,columns()); gc_io::write_word(out,nonzeros());
+        gc_io::write_array<std::size_t>(out,"offsets", offsets);
+        gc_io::write_array<std::uint32_t>(out,"row-indices", row_indices);
+        gc_io::write_array<Coefficient>(out,"coefficients", coefficients);
+    }
+    static ContractionMatrixStorage deserialize_raw(gc_io::input& in) {
         ContractionMatrixStorage matrix;
-        in.section("sparse-matrix", [&] {
-            in.expect(1);
-            const auto rows=in.word(), columns=in.word(), entries=in.word();
-            if(rows>UINT32_MAX || columns>=std::numeric_limits<std::size_t>::max()
-                || entries>std::numeric_limits<std::size_t>::max()/sizeof(std::size_t))
-                gc_io::fail("invalid sparse matrix dimensions");
-            matrix.rows=rows;
-            matrix.offsets=Storage<std::size_t>(columns+1);
-            matrix.row_indices=Storage<std::uint32_t>(entries);
-            matrix.coefficients=Storage<Coefficient>(entries);
-            in.integers<std::size_t>("offsets", matrix.offsets);
-            in.integers<std::uint32_t>("row-indices", matrix.row_indices);
-            in.integers<Coefficient>("coefficients", matrix.coefficients);
-            if(matrix.offsets[0]!=0 || matrix.offsets.back()!=entries
-                || !std::is_sorted(matrix.offsets.begin(),matrix.offsets.end())
-                || std::any_of(matrix.row_indices.begin(),matrix.row_indices.end(),
-                    [&](auto row){return row>=rows;}))
-                gc_io::fail("invalid sparse matrix structure");
-        });
+        gc_io::expect_word(in,1);
+        const auto rows=gc_io::read_word(in), columns=gc_io::read_word(in), entries=gc_io::read_word(in);
+        if(rows>UINT32_MAX || columns>=std::numeric_limits<std::size_t>::max()
+            || entries>std::numeric_limits<std::size_t>::max()/sizeof(std::size_t))
+            std::abort();
+        matrix.rows=rows;
+        matrix.offsets=Storage<std::size_t>(columns+1);
+        matrix.row_indices=Storage<std::uint32_t>(entries);
+        matrix.coefficients=Storage<Coefficient>(entries);
+        gc_io::read_array<std::size_t>(in,"offsets", matrix.offsets);
+        gc_io::read_array<std::uint32_t>(in,"row-indices", matrix.row_indices);
+        gc_io::read_array<Coefficient>(in,"coefficients", matrix.coefficients);
+        if(matrix.offsets[0]!=0 || matrix.offsets.back()!=entries
+            || !std::is_sorted(matrix.offsets.begin(),matrix.offsets.end())
+            || std::any_of(matrix.row_indices.begin(),matrix.row_indices.end(),
+                [&](auto row){return row>=rows;}))
+            std::abort();
         return matrix;
     }
     template <VectorSpace::Field Field>
     std::vector<Field> apply(std::span<const Field> input) const {
-        if (input.size() != columns()) gc_io::fail("matrix input dimension mismatch");
+        if (input.size() != columns()) std::abort();
         std::vector<Field> result(rows);
         for (std::size_t c = 0; c < columns(); ++c)
             for (auto i = offsets[c]; i < offsets[c + 1]; ++i)
@@ -89,7 +89,7 @@ struct ContractionMatrixBuilder : ContractionMatrixStorage<std::vector> {
         std::sort(entries.begin(), entries.end());
         for (std::size_t i = 0; i < entries.size();) {
             auto row = entries[i].first;
-            if (row >= rows) gc_io::fail("matrix row out of range");
+            if (row >= rows) std::abort();
             std::int64_t sum = 0;
             do { sum += entries[i++].second; } while (i < entries.size() && entries[i].first == row);
             if (!sum) continue;
@@ -124,9 +124,7 @@ struct EnumeratedBasis {
         auto it = std::lower_bound(graphs.begin(), graphs.end(), graph,
             [](const G& a, const G& b) { return a.half_edges < b.half_edges; });
         if (it == graphs.end() || it->half_edges != graph.half_edges)
-            gc_io::fail("nonzero contraction missing from target basis at L="
-                + std::to_string(L) + " V=" + std::to_string(V)
-                + (G(graph).has_double_edge() ? " (parallel-edge graph; simple graph basis is not closed)" : ""));
+            std::abort();
         return static_cast<std::uint32_t>(it - graphs.begin());
     }
 
@@ -138,7 +136,7 @@ struct EnumeratedBasis {
         GraphGeneration::read_graph_file<G>(path, [&](const G& graph) {
             if (std::ranges::any_of(graph.valence_array(), [](Int d) { return d < 3; })
                 || GraphGeneration::CutVertexSplitRule<V>(graph).vertex >= 0)
-                gc_io::fail("expected minimum-degree-three cut-free input graphs");
+                std::abort();
             typename G::Basis canonical(graph);
             G::std(canonical);
             ++result.input_graphs;
@@ -149,9 +147,9 @@ struct EnumeratedBasis {
             [](const G& a, const G& b) { return a.half_edges < b.half_edges; });
         for (std::size_t i = 1; i < result.graphs.size(); ++i)
             if (result.graphs[i - 1].half_edges == result.graphs[i].half_edges)
-                gc_io::fail("duplicate graph in basis input");
+                std::abort();
         if (result.graphs.size() > std::numeric_limits<std::uint32_t>::max())
-            gc_io::fail("basis requires more than 32-bit indices");
+            std::abort();
         result.graphs.shrink_to_fit();
         return result;
     }
@@ -191,7 +189,7 @@ ContractionMatrix contraction_matrix(const EnumeratedBasis<L, V, P>& source,
             int sign;
             if (coefficient == fieldType{1}) sign = 1;
             else if (coefficient == fieldType{-1}) sign = -1;
-            else gc_io::fail("individual contraction is not a signed unit");
+            else std::abort();
             contractions.emplace_back(term.getValue(), sign);
         }
         std::sort(contractions.begin(), contractions.end(), [](const auto& a, const auto& b) {
@@ -211,7 +209,7 @@ ContractionMatrix contraction_matrix(const EnumeratedBasis<L, V, P>& source,
 
 // Verify every column of d_V d_(V+1), without allocating a product matrix.
 inline void check_chain(const ContractionMatrix& down, const ContractionMatrix& up) {
-    if (down.columns() != up.rows) gc_io::fail("incompatible consecutive differentials");
+    if (down.columns() != up.rows) std::abort();
     std::vector<std::pair<std::uint32_t, int>> terms;
     for (std::size_t c = 0; c < up.columns(); ++c) {
         terms.clear();
@@ -225,7 +223,7 @@ inline void check_chain(const ContractionMatrix& down, const ContractionMatrix& 
             const auto row = terms[i].first;
             std::int64_t sum = 0;
             do { sum += terms[i++].second; } while (i < terms.size() && terms[i].first == row);
-            if (sum) gc_io::fail("contraction differential does not square to zero");
+            if (sum) std::abort();
         }
     }
 }

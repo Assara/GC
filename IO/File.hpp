@@ -1,5 +1,5 @@
 #pragma once
-#include "Error.hpp"
+#include <cstdlib>
 #include <cerrno>
 #include <cstdio>
 #include <cstdint>
@@ -16,10 +16,9 @@
 
 namespace gc_io {
 inline const char *path_data(const char *path) { return path; }
-template <class Path> const char *path_data(const Path &path) { return path.c_str(); }
-[[noreturn]] inline void system_error(std::string_view operation) {
-    fail(std::string(operation) + ": " + std::strerror(errno));
-}
+template <class Path> const char *path_data(const Path &path)
+    requires requires { path.c_str(); } { return path.c_str(); }
+
 
 // Small reads share a lazy 64 KiB buffer. Large reads go directly into the
 // destination. Input files must not be modified while a reader is using them.
@@ -38,9 +37,9 @@ class input {
             const auto n = ::pread(fd_, bytes, chunk, static_cast<off_t>(offset));
             if (n < 0) {
                 if (errno == EINTR) continue;
-                system_error("read input");
+                std::abort();
             }
-            if (!n) fail("input file truncated during read");
+            if (!n) std::abort();
             bytes += n; offset += n; count -= n;
         }
     }
@@ -49,10 +48,10 @@ class input {
         fd_ = ::open(path_data(path), O_RDONLY);
         if (fd_ < 0) { failed_ = true; return; }
         struct stat info{};
-        if (::fstat(fd_, &info)) system_error("stat input");
+        if (::fstat(fd_, &info)) std::abort();
         if (info.st_size < 0 || static_cast<std::uintmax_t>(info.st_size) >
                                     std::numeric_limits<std::size_t>::max())
-            fail("input file too large");
+            std::abort();
         size_ = static_cast<std::size_t>(info.st_size);
     }
     input(const input &) = delete;
@@ -61,9 +60,10 @@ class input {
     bool eof() const { return eof_; }
     bool bad() const { return fd_ < 0; }
     std::size_t size() const { return size_; }
+    std::size_t tellg() const { return position_; }
     void read_at(void *destination, std::size_t count, std::size_t offset) const {
-        if (fd_ < 0) fail("reading unopened input file");
-        if (offset > size_ || count > size_ - offset) fail("input read out of range");
+        if (fd_ < 0) std::abort();
+        if (offset > size_ || count > size_ - offset) std::abort();
         if (count >= buffer_capacity) {
             read_direct(destination, count, offset);
             return;
@@ -138,17 +138,15 @@ class output {
         if (failed_) return;
         file_ = ::fdopen(fd, "wb");
         if (!file_) {
-            const int error = errno;
             ::close(fd);
-            errno = error;
-            system_error("open output");
+            std::abort();
         }
     }
     explicit operator bool() const { return !failed_; }
     void write(const char *bytes, std::size_t count) {
-        if (!file_) fail("writing unopened output file");
+        if (!file_) std::abort();
         if (count && std::fwrite(bytes, 1, count, file_) != count)
-            system_error("write output");
+            std::abort();
     }
     void put(char c) { write(&c, 1); }
     // Text adapters are defined separately in Text.hpp.
@@ -156,32 +154,32 @@ class output {
     int fixed_precision() const { return fixed_precision_; }
     template <class... T> void append(const T &...values);
     std::size_t tellp() const {
-        if (!file_) fail("position of unopened output file");
+        if (!file_) std::abort();
         const auto offset = ::ftello(file_);
-        if (offset < 0) system_error("output position");
+        if (offset < 0) std::abort();
         return static_cast<std::size_t>(offset);
     }
     void seekp(std::size_t offset) {
-        if (!file_) fail("seeking unopened output file");
+        if (!file_) std::abort();
         flush();
         struct stat info{};
-        if (::fstat(::fileno(file_), &info)) system_error("stat output");
+        if (::fstat(::fileno(file_), &info)) std::abort();
         if (offset > static_cast<std::size_t>(info.st_size))
-            fail("output seek out of range");
+            std::abort();
         if (::fseeko(file_, static_cast<off_t>(offset), SEEK_SET))
-            system_error("seek output");
+            std::abort();
     }
     void flush() {
-        if (file_ && std::fflush(file_)) system_error("flush output");
+        if (file_ && std::fflush(file_)) std::abort();
     }
     // Call explicitly when durable storage is required before publishing a file.
     void sync() {
         flush();
-        if (file_ && ::fsync(::fileno(file_))) system_error("sync output");
+        if (file_ && ::fsync(::fileno(file_))) std::abort();
     }
     void close() {
         if (file_ && std::fclose(std::exchange(file_, nullptr)))
-            system_error("close output");
+            std::abort();
     }
 };
 

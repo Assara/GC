@@ -6,7 +6,6 @@
 #include <iostream>
 #include <numeric>
 #include <optional>
-#include "IO/Error.hpp"
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -222,7 +221,7 @@ WorkloadKind parse_workload_kind(const std::string& value) {
 	if (value == "maximal-v" || value == "maximal_v" || value == "vmax" || value == "v") {
 		return WorkloadKind::MaximalV;
 	}
-	gc_io::fail("unknown workload kind: " + value);
+	std::abort();
 }
 
 template <typename Fn>

@@ -93,11 +93,13 @@ runs at safe boundaries, where the caller can save and optionally exit the proce
 pause. The number of processed leaf terms can reach the training length before
 all basis multiplications finish; use `complete()` for completion.
 
-`save(archive_output&)` and `load(archive_input&)` use the common mmap archive.
-The `pm-basis-state` section includes format version, field name/characteristic
-and element width, block/order/cutoff parameters, input length and identity hash,
-progress, work-stack offsets, degree workspace, partial basis and live arena
-prefix. Integer arrays record their widths. Stack topology and arena offsets
+`serialize_header` / `serialize_raw` use the shared object interface, wrapped in
+`gc_io::checkpoint_output` for integrity and publication. Reading validates the
+static header, then restores through `gc_io::deserialize_into(in, state)`.
+The header identifies the finder and field; the payload contains block/order/cutoff
+parameters, input length and identity hash, progress, work-stack offsets, degree
+workspace, partial basis and live arena prefix. Old checkpoint files are unsupported.
+Integer arrays record their widths. Stack topology and arena offsets
 are validated when loading. The input sequence is supplied separately and must
 match, including held-out terms; its FNV-1a identity hash is a consistency guard,
 not a cryptographic certificate. The expanded input is regenerated from it.

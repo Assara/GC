@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <algorithm>
 #include <numeric>
 #include <functional>
@@ -56,7 +56,7 @@ public:
          basis(recurrence_product(recurrence_product(width,width),sequence.capacity()+1)),
          discrepancy(width*b),constant(b*b),leading(b*b),lengths(width),degrees(width),order(width),
          selected(b),selected_degrees(b),validation_prefix(width),pivots(b) {
-        if(!block || block!=sequence.block_size() || workers<1)gc_io::fail("invalid recurrence dimensions");
+        if(!block || block!=sequence.block_size() || workers<1)std::abort();
         for(std::size_t r=0;r<width;++r){lengths[r]=1;row_data(r)[r]=1;degrees[r]=r>=b;}
     }
     std::size_t processed_terms() const {return processed;}
@@ -65,37 +65,38 @@ public:
             +(lengths.size()+degrees.size()+order.size()+selected.size()+selected_degrees.size()+validation_prefix.size())*sizeof(std::size_t)
             +pivots.size()*sizeof(pivot);
     }
-    void save(serialization::archive_output& out) const {
-        out.section("recurrence-state-v2",[&] {
-            out.word(b);out.word(processed);
-            out.word(validation_active);out.integers<std::size_t>("validation-prefix",validation_prefix);
-            for(std::size_t r=0;r<width;++r) {
-                out.word(length(r));out.word(degrees[r]);
-                out.block<K>("polynomial-row",std::span<const K>(row_data(r),length(r)*width),length(r),width);
-            }
-        });
+    template<class Stream>
+    static void serialize_header(Stream& io) {
+        gc_io::header(io,"minimal_generator_state",{1});
+        K::serialize_header(io);
     }
-    void load(serialization::archive_input& in) {
-        in.section("recurrence-state-v2",[&] {
-            in.expect(b);const auto terms=in.word();
-            if(terms>moments.size())gc_io::fail("checkpoint recurrence exceeds available sequence");
-            const auto active=in.word();if(active>1)gc_io::fail("invalid validation state");
-            validation_active=active;
-            in.integers<std::size_t>("validation-prefix",validation_prefix);
-            for(auto t:validation_prefix)if(t>moments.size())gc_io::fail("invalid validation progress");
-            for(std::size_t r=0;r<width;++r) {
-                const auto len=in.word(),degree=in.word();
-                if(!len || len>terms+1 || len>stride()/width || degree>terms+1)
-                    gc_io::fail("invalid checkpoint polynomial dimensions");
-                in.block<K>("polynomial-row",std::span<K>(row_data(r),len*width),len,width);
-                lengths[r]=len;degrees[r]=degree;
-            }
-            processed=terms;
-        });
+    void serialize_raw(gc_io::output& out) const {
+        gc_io::write_word(out,b);gc_io::write_word(out,processed);
+        gc_io::write_word(out,validation_active);gc_io::write_array<std::size_t>(out,"validation-prefix",validation_prefix);
+        for(std::size_t r=0;r<width;++r) {
+            gc_io::write_word(out,length(r));gc_io::write_word(out,degrees[r]);
+            gc_io::write_block<K>(out,"polynomial-row",std::span<const K>(row_data(r),length(r)*width),length(r),width);
+        }
+    }
+    void deserialize_raw(gc_io::input& in) {
+        gc_io::expect_word(in,b);const auto terms=gc_io::read_word(in);
+        if(terms>moments.size())std::abort();
+        const auto active=gc_io::read_word(in);if(active>1)std::abort();
+        validation_active=active;
+        gc_io::read_array<std::size_t>(in,"validation-prefix",validation_prefix);
+        for(auto t:validation_prefix)if(t>moments.size())std::abort();
+        for(std::size_t r=0;r<width;++r) {
+            const auto len=gc_io::read_word(in),degree=gc_io::read_word(in);
+            if(!len || len>terms+1 || len>stride()/width || degree>terms+1)
+                std::abort();
+            gc_io::read_block<K>(in,"polynomial-row",std::span<K>(row_data(r),len*width),len,width);
+            lengths[r]=len;degrees[r]=degree;
+        }
+        processed=terms;
     }
     using Progress=std::function<void(std::size_t,std::size_t)>;
     void process_up_to(std::size_t training,const Progress& progress={}) {
-        if(training>moments.size())gc_io::fail("recurrence training exceeds available moments");
+        if(training>moments.size())std::abort();
         for(;processed<training;) {
             validation_active=false;
             const auto t=processed;
@@ -172,7 +173,7 @@ public:
         const auto training=processed;
         if(!validation_active)std::fill(validation_prefix.begin(),validation_prefix.end(),0);
         validation_active=true;
-        if(result.size()!=b || result.max_degree()<processed/2)gc_io::fail("recurrence output capacity exhausted");
+        if(result.size()!=b || result.max_degree()<processed/2)std::abort();
         std::size_t count=0;
         std::iota(order.begin(),order.end(),0);
         std::sort(order.begin(),order.end(),[&](auto a,auto c){return degrees[a]!=degrees[c] ? degrees[a]<degrees[c] : a<c;});

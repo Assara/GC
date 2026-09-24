@@ -43,7 +43,7 @@ SmallSignedInt multiplication overloads.
 
 Rank results are **Monte Carlo estimates**, not deterministic certificates.
 Agreement between trials and recurrence checks does not prove that projections
-have observed every invariant factor. A recurrence failure prints a diagnostic and exits with status 1; changing the
+have observed every invariant factor. A recurrence failure aborts; changing the
 seed or block width is available through options. Small exact-elimination tests
 are the correctness oracle, never an implicit fallback inside this solver.
 
@@ -92,7 +92,7 @@ usual block workspace, output storage is O(domain_dimension * nullity); a large
 nullspace can therefore be expensive even for a sparse input. Sampling is bounded
 by ceil(estimated_nullity / block_size) + trials blocks. On exhaustion, the result
 contains the verified independent vectors found so far and `complete` is false.
-Rank recurrence failures print a diagnostic and exit with status 1. No field-retry
+Rank recurrence failures abort. No field-retry
 logic or homology interpretation is included.
 
 `complete` is conditional on the Monte Carlo rank estimate, not a deterministic
@@ -241,7 +241,7 @@ region. Both converted differential residuals are verified, and canonicalized
 output subspaces must match. Diagonal cases benchmark rank only and check the
 known exact rank. No singular-solver code is changed.
 
-## Packed storage and mmap archives
+## Packed storage and checkpoints
 
 Projected moments, the working polynomial basis (recurrence bucket), and the
 final generator use fixed contiguous coefficient slabs backed by `OwnedArray`.
@@ -253,40 +253,29 @@ nullspace reconstruction allocation.
 `options.sequence_capacity` sets the maximum number of projected blocks.
 Zero reserves the initial batch plus one doubling, capped by the solver's
 training limit, with holdout space added. At capacity exhaustion the solver
-saves its state to `options.checkpoint_path` and exits with status 1, releasing the process allocations. Restart with a larger capacity and `resume_checkpoint=true`.
+saves its state to `options.checkpoint_path` and aborts, releasing the process allocations. Restart with a larger capacity and `resume_checkpoint=true`.
 The default algorithm still uses separate Krylov and recurrence stages.
 
-`IO/Archive.hpp` provides a shared binary backend. Each component writes a
-named, length-delimited section and has its own reader:
+Matrices, projected moments, working/final recurrences and reconstruction state
+use `serialize_header` / `serialize_raw` with matching header checks and readers.
+`gc_io::serialize(out, object)` writes these methods in order. Matrices have a
+constructing reader; recurrence objects use `gc_io::deserialize_into(in, object)`
+to restore into their existing allocations. Unused capacity is not saved.
 
-- Sparse CSC matrices: dimensions, offsets, graph indices and coefficients in
-  separate typed arrays (`ContractionMatrixStorage::save/load`). Both int8
-  contraction and int32 adjoint coefficients are supported.
-- Vector blocks: initial vectors, projections, diagonals and current Krylov
-  vectors use the same block serializer with distinct section names.
-- Projected coefficients: used moment blocks, dimensions and field metadata.
-- Recurrence state: progress, active polynomial lengths, shifted degrees and
-  packed active coefficients. Unused reserved capacity is omitted.
-- Final recurrence: row degrees and active coefficient blocks.
+Integer arrays describe width, signedness, byte order and count. Field arrays use
+the field type's header and raw methods; blocks also record their dimensions and
+role. Current blocks use one field throughout. Solver records retain dimensions,
+seed, mode, progress and the vectors needed to identify the regenerated operator.
 
-The archive header records format version, byte order and checksum algorithm.
-Integer arrays record width, signedness and count. Each field block records
-field name, characteristic, element width, dimensions and layout; each vector
-lane also has its own field/width descriptor. Current solver blocks use one
-field throughout: simultaneous mixed-prime computation is not implemented.
-Solver checkpoints additionally record enumeration/coefficient/accumulator
-widths, seed, solver dimensions, mode and progress counters.
+`IO/Checkpoint.hpp` adds CRC32C integrity and temporary-file publication only.
+Saving streams bytes to the temporary file, checksums it with a fixed-size buffer,
+then appends the checksum, syncs, closes and renames it over the target. Loading
+verifies the checksum before reading object headers or restoring state. No file
+mapping, metadata staging arena or deferred payload-pointer list remains.
+Old checkpoint files are deliberately unsupported; start fresh after this change.
+Saved LinComb result files are unaffected.
 
-Saving computes the exact file size, reserves disk space, maps a temporary file,
-and bulk-copies the live contiguous arrays directly into it. Large payloads are
-borrowed until `finish()`; keep their owners alive and unchanged until then.
-After CRC32C, `msync` and `fsync`, the temporary file is renamed over the target.
-Loading maps the file read-only, checks its checksum and metadata, then copies
-payloads into the destination allocations. It is mmap-backed bulk loading,
-not zero-copy mapped working storage. Native field representations require
-compatible types and byte order; incompatible metadata is rejected.
-
-Matrix archives are independently reusable; a solver checkpoint does not embed
+Matrix checkpoints are independently reusable; a solver checkpoint does not embed
 an arbitrary operator callback. Recreate the same operator when resuming. The
 loader compares regenerated initial vectors, projections and diagonals; this
 is a consistency check, not a complete matrix identity proof. Only the current

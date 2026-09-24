@@ -35,15 +35,11 @@ class BasisElement {
 
 		BasisElement(std::unique_ptr<T>&&, k) = delete;
 
-        static void serialize_header(gc_io::output& out)
-            requires gc_io::Serializable<T> && gc_io::Serializable<k> {
-            gc_io::write_header(out,"BasisElement",{1});
-            T::serialize_header(out);k::serialize_header(out);
-        }
-        static void deserialize_header(gc_io::input& in)
-            requires gc_io::Deserializable<T> && gc_io::Deserializable<k> {
-            gc_io::check_header(in,"BasisElement",{1});
-            T::deserialize_header(in);k::deserialize_header(in);
+        template<class Stream>
+        static void serialize_header(Stream& io)
+            requires gc_io::HeaderFor<T, Stream> && gc_io::HeaderFor<k, Stream> {
+            gc_io::header(io,"BasisElement",{1});
+            T::serialize_header(io);k::serialize_header(io);
         }
         void serialize_raw(gc_io::output& out) const
             requires gc_io::Serializable<T> && gc_io::Serializable<k> {

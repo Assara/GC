@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <numeric>
 #include "ContractionMatrices.hpp"
 
@@ -10,7 +10,7 @@ using AutomorphismSizes = VectorSpace::OwnedArray<std::uint64_t>;
 
 template<int L, int V, Parity P>
 AutomorphismSizes automorphism_sizes(const EnumeratedBasis<L,V,P>& basis, int threads = 8) {
-    if (threads < 1) gc_io::fail("thread count must be positive");
+    if (threads < 1) std::abort();
     AutomorphismSizes sizes(basis.size());
 #pragma omp parallel for schedule(dynamic, 16) num_threads(threads) if(basis.size() >= 128)
     for (std::size_t i = 0; i < basis.size(); ++i) {
@@ -26,9 +26,9 @@ AutomorphismSizes automorphism_sizes(const EnumeratedBasis<L,V,P>& basis, int th
 inline NaturalAdjointMatrix natural_adjoint(const ContractionMatrix& contraction,
     std::span<const std::uint64_t> source_aut, std::span<const std::uint64_t> target_aut) {
     if (source_aut.size() != contraction.columns() || target_aut.size() != contraction.rows)
-        gc_io::fail("automorphism dimensions do not match contraction");
-    for (auto a : source_aut) if (!a) gc_io::fail("zero automorphism size");
-    for (auto a : target_aut) if (!a) gc_io::fail("zero automorphism size");
+        std::abort();
+    for (auto a : source_aut) if (!a) std::abort();
+    for (auto a : target_aut) if (!a) std::abort();
     NaturalAdjointMatrix result;
     result.rows = contraction.columns();
     result.offsets = VectorSpace::OwnedArray<std::size_t>(std::size_t(contraction.rows)+1);
@@ -46,12 +46,10 @@ inline NaturalAdjointMatrix natural_adjoint(const ContractionMatrix& contraction
             const int coefficient = contraction.coefficients[i];
             const auto magnitude = std::uint64_t(coefficient < 0 ? -coefficient : coefficient);
             if (magnitude % denominator)
-                gc_io::fail("natural adjoint coefficient is not integral: c=" + std::to_string(c)
-                    + " r=" + std::to_string(r) + " coefficient=" + std::to_string(coefficient)
-                    + " source_aut=" + std::to_string(source_aut[c]) + " target_aut=" + std::to_string(target_aut[r]));
+                std::abort();
             const auto quotient = magnitude / denominator;
             if (quotient && numerator > std::uint64_t(INT32_MAX)/quotient)
-                gc_io::fail("natural adjoint coefficient exceeds int32");
+                std::abort();
             const auto value = std::int32_t(quotient * numerator);
             const auto j = next[r]++;
             result.row_indices[j] = c;

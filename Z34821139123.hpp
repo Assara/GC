@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <ostream>
 #include <random>
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <string>
 #include <type_traits>
 
@@ -131,7 +131,7 @@ public:
 
 	Z34821139123 operator/(const Z34821139123& o) const {
 		if (o.v_ == 0) {
-			gc_io::fail("division by zero");
+			std::abort();
 		}
 		return *this * o.inv();
 	}
@@ -142,22 +142,20 @@ public:
 
 	Z34821139123 inv() const {
 		if (v_ == 0) {
-			gc_io::fail("division by zero");
+			std::abort();
 		}
 		return pow_mod(*this, MOD - 2u);
 	}
 
-	static void serialize_header(gc_io::output& out) {
-        gc_io::write_header(out,"Z34821139123",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
-    }
-    static void deserialize_header(gc_io::input& in) {
-        gc_io::check_header(in,"Z34821139123",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
+	template<class Stream>
+	static void serialize_header(Stream& io) {
+        gc_io::header(io,"Z34821139123",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
     }
     void serialize_raw(gc_io::output& out) const { write_value(out,*this); }
     static Z34821139123 deserialize_raw(gc_io::input& in) {
         serialized_value_type storage;
         gc_io::read_bytes(in,&storage,sizeof(storage));
-        if(storage>=characteristic())gc_io::fail("invalid serialized field residue");
+        if(storage>=characteristic())std::abort();
         Z34821139123 result;result.v_=storage;return result;
     }
 

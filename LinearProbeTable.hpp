@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "LinearProbeSet.hpp"
 #include <algorithm>
 #include <functional>
@@ -79,7 +79,7 @@ template <class Key, class Value> class linear_probe_table {
         const Pair probe{key, Value{}};
         const auto *entry = index_.find(Entry{&probe});
         if (!entry)
-            gc_io::fail("missing linear-probe table key");
+            std::abort();
         return entry->pair->second;
     }
     Value &at(const Key &key) { return const_cast<Value &>(std::as_const(*this).at(key)); }

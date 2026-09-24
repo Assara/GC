@@ -1,7 +1,7 @@
 #include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "GraphGeneration/TriangleSplitCommon.hpp"
 #include "GraphGeneration/ValenceSplitPlan.hpp"
 
@@ -29,7 +29,7 @@ void write_record(gc_io::output& out, const SplitStageGraph<V>& graph) {
 template <int V, class Function>
 void read_group(const std::string& path, std::size_t count, Function function) {
     gc_io::input input(path);
-    if (!input) gc_io::fail("cannot open parent group: " + path);
+    if (!input) std::abort();
     constexpr std::size_t batch_size = 4096;
     std::vector<SplitStageGraph<V>> batch(batch_size);
     while (count) {
@@ -37,7 +37,7 @@ void read_group(const std::string& path, std::size_t count, Function function) {
         for (std::size_t i = 0; i < size; ++i) {
             auto& edges = batch[i].half_edges;
             if (!input.read(reinterpret_cast<char*>(edges.data()), edges.size()))
-                gc_io::fail("truncated parent group: " + path);
+                std::abort();
         }
 
         #pragma omp parallel for schedule(dynamic, 8)
@@ -49,7 +49,7 @@ void read_group(const std::string& path, std::size_t count, Function function) {
         count -= size;
     }
     if (input.peek() != std::char_traits<char>::eof() || input.bad())
-        gc_io::fail("parent group count mismatch: " + path);
+        std::abort();
 }
 
 class Pipeline {
@@ -82,7 +82,7 @@ class Pipeline {
             ++groups[key];
         });
         if (loaded != seed_counts_.at(V))
-            gc_io::fail("seed count does not match counts.tsv");
+            std::abort();
         for (auto& [key, stream] : streams) stream.close();
         return groups;
     }
@@ -203,7 +203,7 @@ public:
         seed_counts_ = read_triangle_seed_counts(input_);
         if (!gc_io::parent_path(output_).empty()) gc_io::create_directories(gc_io::parent_path(output_));
         if (!gc_io::create_directory(output_))
-            gc_io::fail("use a fresh output directory: " + output_);
+            std::abort();
         scratch_ = gc_io::join(output_, "working");
         gc_io::create_directory(scratch_);
         counts_.open(gc_io::join(output_, "counts.tsv"));

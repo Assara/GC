@@ -1,7 +1,7 @@
 #include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include "GraphGeneration/TriangleSplitCommon.hpp"
 
 namespace {
@@ -25,7 +25,7 @@ class Pipeline {
         if (seed_counts_.contains(V)) {
             loaded = read_seeds<V>(seed_path(V), [&](const auto& graph) { stage.add(graph); });
             if (loaded != seed_counts_.at(V))
-                gc_io::fail("seed file count does not match counts.tsv");
+                std::abort();
         }
         auto parents = stage.take_sorted();
         std::cout << "Starting L=" << loop_number << " V=" << V
@@ -146,7 +146,7 @@ public:
         seed_counts_ = read_triangle_seed_counts(input_);
         if (!gc_io::parent_path(output_).empty()) gc_io::create_directories(gc_io::parent_path(output_));
         if (!gc_io::create_directory(output_))
-            gc_io::fail("use a fresh output directory: " + output_);
+            std::abort();
         counts_.open(gc_io::join(output_, "counts.tsv"));
         counts_.append("loop\tvertices\tedges\tseed_records\tcandidates\tgraphs\tseconds\n");
         const auto started = std::chrono::steady_clock::now();

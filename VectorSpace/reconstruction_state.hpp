@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <vector>
 #include "packed_recurrence.hpp"
 
@@ -12,18 +12,19 @@ struct reconstruction_state {
     reconstruction_state(std::size_t rows,std::size_t columns,std::size_t degree)
         :rows(rows),columns(columns),degree(degree),remaining(degree),
          accumulator(recurrence_product(rows,columns)) {}
-    void save(serialization::archive_output& out) const {
-        out.section("reconstruction-state",[&] {
-            out.word(rows);out.word(columns);out.word(degree);out.word(remaining);
-            out.block<K>("accumulated-vectors",accumulator,rows,columns);
-        });
+    template<class Stream>
+    static void serialize_header(Stream& io) {
+        gc_io::header(io,"reconstruction_state",{1});
+        K::serialize_header(io);
     }
-    void load(serialization::archive_input& in) {
-        in.section("reconstruction-state",[&] {
-            in.expect(rows);in.expect(columns);in.expect(degree);remaining=in.word();
-            if(remaining>degree)gc_io::fail("invalid reconstruction progress");
-            in.block<K>("accumulated-vectors",accumulator,rows,columns);
-        });
+    void serialize_raw(gc_io::output& out) const {
+        gc_io::write_word(out,rows);gc_io::write_word(out,columns);gc_io::write_word(out,degree);gc_io::write_word(out,remaining);
+        gc_io::write_block<K>(out,"accumulated-vectors",accumulator,rows,columns);
+    }
+    void deserialize_raw(gc_io::input& in) {
+        gc_io::expect_word(in,rows);gc_io::expect_word(in,columns);gc_io::expect_word(in,degree);remaining=gc_io::read_word(in);
+        if(remaining>degree)std::abort();
+        gc_io::read_block<K>(in,"accumulated-vectors",accumulator,rows,columns);
     }
 };
 }

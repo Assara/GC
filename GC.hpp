@@ -64,11 +64,9 @@ class GC {
 			: vec(std::move(elems), AssumeBasisOrderTag{}) 
 			{}
 
-        static void serialize_header(gc_io::output& out) requires gc_io::Serializable<L> {
-            L::serialize_header(out);
-        }
-        static void deserialize_header(gc_io::input& in) requires gc_io::Deserializable<L> {
-            L::deserialize_header(in);
+        template<class Stream>
+        static void serialize_header(Stream& io) requires gc_io::HeaderFor<L, Stream> {
+            L::serialize_header(io);
         }
         void serialize_raw(gc_io::output& out) const requires gc_io::Serializable<L> {
             vec.serialize_raw(out);

@@ -160,8 +160,7 @@ sums. For each middle column c, the second-stage bound is
 
 Multiplication by p-1 must fit the selected signed accumulator. Bounds are
 computed with saturating arithmetic, so even a rejected certificate cannot
-overflow. An insufficient int32 certificate exits with a diagnostic and instructions to use
-int64. There are no overflow checks in the multiplication loop. Each evaluator
+overflow. An insufficient int32 certificate aborts; use int64 for such a case. There are no overflow checks in the multiplication loop. Each evaluator
 borrows the matrices and owns mutable scratch space; it is not reentrant.
 
 The CLI option `--natural-adjoint [BLOCK_SIZE [SEED]]` builds these adjoints,
@@ -188,8 +187,7 @@ and sufficient condition is
 
 The reduced numerator b/g is coprime to a/g. Therefore the remainder check on
 |C[H,G]| before division exactly tests integrality of C[H,G]*b/a. Zero entries
-are automatically integral. A failed check exits with a diagnostic containing source/target indices,
-the contraction coefficient, and both automorphism sizes; no fractional value
+are automatically integral. A failed check aborts; no fractional value
 is rounded or truncated.
 
 The signed counting identity above proves this divisibility for the natural

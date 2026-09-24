@@ -1,6 +1,6 @@
 #include "IO/Filesystem.hpp"
 #include "tests/ProcessChecks.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <cassert>
 #include <iostream>
 #include "IO/File.hpp"
@@ -22,7 +22,7 @@ void fill(packed_moments<K>& moments,std::size_t end) {
 int main() {
     const auto directory=std::filesystem::path("build")/("checkpoint_test_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     gc_io::create_directories(directory);
-    using namespace VectorSpace::serialization;
+    using namespace gc_io;
     assert(crc32c("123456789",9)==0xe3069283U);
     assert(~crc32c_software(~0U,reinterpret_cast<const unsigned char*>("123456789"),9)==0xe3069283U);
     const auto matrix_check=[&]<class Coefficient>() {
@@ -34,21 +34,35 @@ int main() {
         matrix.coefficients=VectorSpace::OwnedArray<Coefficient>(2);
         matrix.coefficients[0]=-2;matrix.coefficients[1]=3;
         const auto file=directory/("matrix"+std::to_string(sizeof(Coefficient))+".bin");
-        {archive_output out(file);matrix.save(out);out.finish();}
-        archive_input in(file);auto restored=Matrix::load(in);in.finish();
+        {gc_io::checkpoint_output out(file);gc_io::serialize(out,matrix);out.finish();}
+        gc_io::checkpoint_input in(file);auto restored=gc_io::deserialize<Matrix>(in);in.finish();
         assert(restored.rows==3 && restored.columns()==2);
         assert(std::ranges::equal(matrix.offsets,restored.offsets));
         assert(std::ranges::equal(matrix.row_indices,restored.row_indices));
         assert(std::ranges::equal(matrix.coefficients,restored.coefficients));
     };
     matrix_check.operator()<std::int8_t>();matrix_check.operator()<std::int32_t>();
+    // An interrupted replacement must leave the previously published file intact.
+    const auto publication=directory/"publication.bin";
+    {checkpoint_output out(publication);write_word(out,7);out.finish();}
+    assert(test_support::fails([&] {
+        checkpoint_output out(publication);write_word(out,8);out.flush();
+        std::abort();
+    }));
+    {checkpoint_input in(publication);assert(read_word(in)==7);in.finish();}
+    {checkpoint_output out(publication);write_word(out,9);out.finish();}
+    {checkpoint_input in(publication);assert(read_word(in)==9);in.finish();}
+    assert(test_support::fails([&] {checkpoint_input in(publication);in.finish();}));
+    assert(test_support::fails([&] {
+        checkpoint_input in(publication);read_word(in);read_word(in);in.finish();
+    }));
     // Correct checksum and payload, but incompatible coefficient width.
     {
         bool rejected=false;
         rejected = test_support::fails([&] {
-            archive_input in(directory/"matrix1.bin");
+            gc_io::checkpoint_input in(directory/"matrix1.bin");
             using Wide=GraphHomology::ContractionMatrixStorage<VectorSpace::OwnedArray,std::int32_t>;
-            auto matrix=Wide::load(in);
+            auto matrix=gc_io::deserialize<Wide>(in);
         });
         assert(rejected);
     }
@@ -56,11 +70,11 @@ int main() {
     {
         packed_moments<K> moments(2,10);fill(moments,8);
         minimal_generator_state<K> state(moments,2);state.process_up_to(6);
-        checkpoint_output out(path);moments.save(out);state.save(out);out.finish();
+        gc_io::checkpoint_output out(path);gc_io::serialize(out,moments);gc_io::serialize(out,state);out.finish();
     } // Release the small allocation before creating the larger one.
     packed_moments<K> restored(2,24);
     minimal_generator_state<K> state(restored,2);
-    {checkpoint_input in(path);restored.load(in);state.load(in);in.finish();}
+    {gc_io::checkpoint_input in(path);gc_io::deserialize_into(in,restored);gc_io::deserialize_into(in,state);in.finish();}
     assert(restored.size()==8 && state.processed_terms()==6);
     const auto bytes=state.allocated_bytes();const auto* data=restored.data();
     fill(restored,24);state.process_up_to(16);
@@ -73,9 +87,9 @@ int main() {
     auto expected=minimal_generator(reference,2,16);
     assert(expected);
     for(std::size_t r=0;r<2;++r)assert(std::ranges::equal(result.row(r),expected->row(r)));
-    {checkpoint_output out(directory/"final.bin");result.save(out);out.finish();}
+    {gc_io::checkpoint_output out(directory/"final.bin");gc_io::serialize(out,result);out.finish();}
     packed_generator<K> loaded(2,30);
-    {checkpoint_input in(directory/"final.bin");loaded.load(in);in.finish();}
+    {gc_io::checkpoint_input in(directory/"final.bin");gc_io::deserialize_into(in,loaded);in.finish();}
     for(std::size_t r=0;r<2;++r)assert(std::ranges::equal(result.row(r),loaded.row(r)));
     // Damage header metadata, then the checksum, and reject both.
     for(bool metadata:{true,false}) {
@@ -85,25 +99,28 @@ int main() {
             std::vector<unsigned char> bytes;
             {gc_io::input file(bad);assert(file);auto data=file.contents();bytes.assign(data.begin(),data.end());}
             bytes[metadata?24:bytes.size()-1]=0xff;
-            if(metadata)encode_word(bytes.data()+bytes.size()-8,crc32c(bytes.data(),bytes.size()-8));
-            gc_io::output file(bad);file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());file.close();
+            gc_io::output file(bad);
+            if(metadata) {
+                file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size()-8);
+                gc_io::write_word(file,crc32c(bytes.data(),bytes.size()-8));
+            } else file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+            file.close();
         }
         bool rejected=false;
-        rejected = test_support::fails([&] {checkpoint_input in(bad);restored.load(in);state.load(in);in.finish();});
+        rejected = test_support::fails([&] {gc_io::checkpoint_input in(bad);gc_io::deserialize_into(in,restored);gc_io::deserialize_into(in,state);in.finish();});
         assert(rejected);
     }
-    // Valid checksum but wrong field specifically in a per-vector descriptor.
+    // Valid checksum and dimensions, but the block has a different field header.
     {
-        checkpoint_output out(directory/"bad_vector_field.bin");
-        out.section("current-krylov",[&]{out.text(K::name());out.word(K::characteristic());out.word(sizeof(K));
-        out.word(1);out.word(1);out.word(1);
-        out.word(0);out.word(3);out.word(sizeof(K));out.word(1);
-        K value=1;out.bytes(&value,sizeof(value));});out.finish();
+        gc_io::checkpoint_output out(directory/"bad_vector_field.bin");
+        const Z4294967291 value=1;
+        gc_io::write_block<Z4294967291>(out,"current-krylov",std::span(&value,1),1,1);
+        out.finish();
     }
     bool rejected=false;
     rejected = test_support::fails([&] {
-        checkpoint_input in(directory/"bad_vector_field.bin");K value;
-        in.block<K>("current-krylov",std::span<K>(&value,1),1,1);in.finish();
+        gc_io::checkpoint_input in(directory/"bad_vector_field.bin");K value;
+        gc_io::read_block<K>(in,"current-krylov",std::span<K>(&value,1),1,1);in.finish();
     });
     assert(rejected);
     // Exercise the real solver: exhaust capacity, release, resume with more RAM.
@@ -138,7 +155,7 @@ int main() {
             if(interrupt && gc_io::exists(snapshot.string()+".reconstruction")
                 && log.str().find("nullspace attempt "+std::to_string(stop_attempt)+"/")!=std::string::npos
                 && log.str().find("Horner reconstruction",log.str().find("nullspace attempt "+std::to_string(stop_attempt)+"/"))!=std::string::npos
-                && ++horner_calls==4)gc_io::fail("simulated interruption");
+                && ++horner_calls==4)std::abort();
             ++calls;
             for(std::size_t i=0;i<64;++i)for(std::size_t j=0;j<b;++j)
                 out[i*b+j]=i<59 ? K(i+1)*in[i*b+j] : K{};
@@ -148,7 +165,7 @@ int main() {
         log.str("");log.clear();config.checkpoint_path=snapshot;
         config.reconstruction_checkpoint_seconds=0;interrupt=true;
         bool interrupted=false;
-        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,operation(split_calls),config).nullspace();}, "simulated interruption");
+        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,operation(split_calls),config).nullspace();});
         assert(interrupted);interrupt=false;config.resume_checkpoint=true;
         const auto prior_log=log.str().size();
         auto resumed=Solver::from_square_operator(64,operation(split_calls),config).nullspace();
@@ -193,10 +210,10 @@ int main() {
         auto full=Solver::from_square_operator(64,apply(full_calls),config).nullspace();
         config.checkpoint_path=directory/("periodic-"+phase);config.checkpoint_seconds=0;
         config.on_checkpoint=[&](std::string_view saved_phase) {
-            if(saved_phase==phase && ++saves==(phase=="validation-complete"?1:3))gc_io::fail("checkpoint interruption");
+            if(saved_phase==phase && ++saves==(phase=="validation-complete"?1:3))std::abort();
         };
         bool interrupted=false;
-        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,apply(split_calls),config).nullspace();}, "checkpoint interruption");
+        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,apply(split_calls),config).nullspace();});
         assert(interrupted);config.on_checkpoint={};config.resume_checkpoint=true;
         auto resumed=Solver::from_square_operator(64,apply(split_calls),config).nullspace();
         assert(resumed.complete && resumed.basis==full.basis);
@@ -215,10 +232,10 @@ int main() {
         std::ostringstream log;config.log=&log;std::size_t saves=0;
         config.on_checkpoint=[&](std::string_view phase){
             if(phase=="krylov" && log.str().find("nullspace attempt 2/")!=std::string::npos && ++saves==3)
-                gc_io::fail("later sequence interruption");
+                std::abort();
         };
         bool interrupted=false;
-        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,operation,config).nullspace();}, "later sequence interruption");
+        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,operation,config).nullspace();});
         assert(interrupted);config.on_checkpoint={};config.resume_checkpoint=true;
         log.str("");log.clear();
         auto resumed=Solver::from_square_operator(64,operation,config).nullspace();
@@ -235,14 +252,14 @@ int main() {
         interrupted = test_support::fails([&] {
             state.generator(generator,[&](auto done,auto total){
                 if(done && done<total) {
-                    checkpoint_output out(path);state.save(out);out.finish();
-                    gc_io::fail("validation interruption");
+                    gc_io::checkpoint_output out(path);gc_io::serialize(out,state);out.finish();
+                    std::abort();
                 }
             });
         });
         assert(interrupted);
         minimal_generator_state<K> restored(moments,2);
-        {checkpoint_input in(path);restored.load(in);in.finish();}
+        {gc_io::checkpoint_input in(path);gc_io::deserialize_into(in,restored);in.finish();}
         bool first=true;
         assert(restored.generator(generator,[&](auto done,auto){
             if(done && first){assert(done>256);first=false;}

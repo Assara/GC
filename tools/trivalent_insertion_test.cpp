@@ -1,6 +1,6 @@
 #include "coalgebra_utils.hpp"
 #include "examplegraphs.hpp"
-#include "IO/Error.hpp"
+#include <cstdlib>
 #include <iostream>
 
 template<Int N>
@@ -17,12 +17,12 @@ void check(std::size_t expected) {
         if(!valid)continue;
         if(actual==pruned.end() || actual->getValue()!=term.getValue()
             || actual->getCoefficient()!=term.getCoefficient())
-            gc_io::fail("pruned insertion differs from exhaustive post-filtering");
+            std::abort();
         ++actual;++count;
     }
-    if(actual!=pruned.end() || count!=expected)gc_io::fail("incorrect surjection count");
+    if(actual!=pruned.end() || count!=expected)std::abort();
     const auto reverse=coalgebra_utils::gra_insert_vertex_trivalent(inner,0,outer);
-    if(reverse.size())gc_io::fail("reverse insertion retained bivalent vertices");
+    if(reverse.size())std::abort();
 }
 int main() {
     check<4>(0);
