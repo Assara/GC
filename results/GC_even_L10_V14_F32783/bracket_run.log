@@ -1,0 +1,7 @@
+phase=load prime=32783 threads=8
+phase=bracket graphs=0/13723 target_dimension=1703974 elapsed_seconds=0.79017
+bracket graphs=13723/13723 eligible_vertices=17395 insertions=11855880 sign_zero=142870 elapsed_seconds=5.16783
+phase=validate_splitting raw_saved=true elapsed_seconds=5.23602
+phase=build_up_matrix upper_dimension=1410740 elapsed_seconds=8.29565
+splitting_residual_nonzeros=0 elapsed_seconds=64.1307
+complete=true bracket_coordinates=29020,24612 elapsed_seconds=64.3592

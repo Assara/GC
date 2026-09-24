@@ -1,0 +1,49 @@
+{
+  "field": 32783,
+  "source": "GC_even_L9_V10_F32783",
+  "loop_edges": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      4
+    ],
+    [
+      4,
+      0
+    ]
+  ],
+  "convention": "[L5,W9]=-(W9 insert L5); outer edges first; minimum valence 3",
+  "coordinates": [
+    29020,
+    24612
+  ],
+  "orthogonal_complement_coordinates": [
+    12240,
+    28421
+  ],
+  "weighted_pairings": [
+    4362,
+    12240
+  ],
+  "weighted_norm": 17970,
+  "raw_support": 569888,
+  "projected_support": 1703927,
+  "complement_support": 1703912,
+  "splitting_residual_nonzeros": 0,
+  "common_zero_basis_ids": [
+    61760,
+    473311,
+    490365
+  ]
+}

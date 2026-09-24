@@ -1,0 +1,54 @@
+block_size=8 seed=17 trials=1
+L=9 V=10 parity=even field=Z32783
+basis V=9 input=3953 sign_zero=1218 dimension=2735
+basis V=10 input=18439 sign_zero=4641 dimension=13798
+basis V=11 input=49738 sign_zero=11122 dimension=38616
+down rows=2735 columns=13798 nnz=76385 allocated_bytes=492317
+up rows=13798 columns=38616 nnz=316493 allocated_bytes=1891401
+total_allocated_bytes=5603174 build_seconds=0.802192
+Verified down * up = 0 over the integers
+operator=transposed_natural_composition accumulator_bits=32 path_bound=1731 workspace_bytes=1677248 adjoint_bytes=3716496 threads=8
+rank trial 1/1 rows=13798 columns=13798
+projection=packed_uint64 packed_bytes=883072
+packed_recurrence_bytes=9735296 sequence_capacity=6912
+Krylov sequence 0/3460 elapsed_seconds=2.237e-06 calendar_elapsed_seconds=7.857e-06
+recurrence_mode=batch
+checkpoint saved phase=sequence-start moments=0 recurrence_terms=0 path="output/W9_L9_V10_harmonic_1geOsz/result.recurrence"
+Krylov sequence 3328/3460 elapsed_seconds=5.00023 calendar_elapsed_seconds=5.00024
+Krylov sequence 3460/3460 elapsed_seconds=5.19794 calendar_elapsed_seconds=5.19795
+checkpoint saved phase=krylov-complete moments=3460 recurrence_terms=0 path="output/W9_L9_V10_harmonic_1geOsz/result.recurrence"
+block recurrence 0/3452 elapsed_seconds=1.55e-07 calendar_elapsed_seconds=5.842e-06
+block recurrence 2936/3452 elapsed_seconds=5.00315 calendar_elapsed_seconds=5.00316
+block recurrence 3452/3452 elapsed_seconds=6.85008 calendar_elapsed_seconds=6.85009
+checkpoint saved phase=recurrence-complete moments=3460 recurrence_terms=3452 path="output/W9_L9_V10_harmonic_1geOsz/result.recurrence"
+recurrence validation 0/1736 elapsed_seconds=1.9243e-05 calendar_elapsed_seconds=2.5743e-05
+recurrence validation 1736/1736 elapsed_seconds=0.0663977 calendar_elapsed_seconds=0.0664082
+recurrence validation 0/1736 elapsed_seconds=0.0664585 calendar_elapsed_seconds=0.066459
+recurrence validation 1736/1736 elapsed_seconds=0.131194 calendar_elapsed_seconds=0.131205
+recurrence validation 0/1736 elapsed_seconds=0.131261 calendar_elapsed_seconds=0.131261
+recurrence validation 1736/1736 elapsed_seconds=0.195586 calendar_elapsed_seconds=0.195595
+recurrence validation 0/1735 elapsed_seconds=0.195637 calendar_elapsed_seconds=0.195638
+recurrence validation 1735/1735 elapsed_seconds=0.259864 calendar_elapsed_seconds=0.259874
+recurrence validation 0/1735 elapsed_seconds=0.259906 calendar_elapsed_seconds=0.259907
+recurrence validation 1735/1735 elapsed_seconds=0.324548 calendar_elapsed_seconds=0.324575
+recurrence validation 0/1735 elapsed_seconds=0.324608 calendar_elapsed_seconds=0.324609
+recurrence validation 1735/1735 elapsed_seconds=0.388659 calendar_elapsed_seconds=0.388671
+recurrence validation 0/1735 elapsed_seconds=0.38872 calendar_elapsed_seconds=0.388721
+recurrence validation 1735/1735 elapsed_seconds=0.454431 calendar_elapsed_seconds=0.454442
+recurrence validation 0/1735 elapsed_seconds=0.454477 calendar_elapsed_seconds=0.454478
+recurrence validation 1735/1735 elapsed_seconds=0.517836 calendar_elapsed_seconds=0.517846
+checkpoint saved phase=validation-complete moments=3460 recurrence_terms=3452 path="output/W9_L9_V10_harmonic_1geOsz/result.recurrence"
+recurrence accepted training=3452 moments=3460 holdout=8
+trial rank=13797 nullity=1
+nullspace attempt 1/2 verified=0/1 cached_recurrence=1
+Horner reconstruction 0/1725 elapsed_seconds=3.543e-06 calendar_elapsed_seconds=8.954e-06
+checkpoint saved phase=reconstruction remaining=1725
+Horner reconstruction 1725/1725 elapsed_seconds=0.920831 calendar_elapsed_seconds=0.920843
+checkpoint saved phase=reconstruction remaining=0
+verified independent vectors=1/1
+nullspace complete=1
+Square operator applications (included in sequence/reconstruction): 5.66719 s (5185 calls, avg 0.001093 s)
+Krylov sequence and projections: 5.18517 s (3460 calls, avg 0.0014986 s)
+block minimal generator: 7.3862 s (1 calls, avg 7.3862 s)
+nullspace reconstruction and verification: 0.93337 s (1 calls, avg 0.93337 s)
+operator_rank_estimate=13797 nullspace_dimension=1 residuals_verified=true nullspace_seconds=13.6079 output=output/W9_L9_V10_harmonic_1geOsz/result

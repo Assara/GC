@@ -1,0 +1,15 @@
+{
+  "files": {
+    "automorphisms.bin": "79c3406bfb2f7934676f5b637600a4983131426ff66e695a173ed54b0df102d9",
+    "coefficients.bin": "1899fbc86094baee4d004d1519762b4e0561a4098e2a5e0fa3cd44a4f9a97fb3",
+    "graphs.bin": "6a18606dcacd58c498b0bf1a80f3f3f5f3fa6bbf2525587ddc7eb3deb03de9c2",
+    "metadata.txt": "ac1e8e385b205d8edc9ff9309dd8a0e2a8788240ed92485f585dea0407fcd65d"
+  },
+  "format": "GCRES001",
+  "source_tsv_sha256": {
+    "automorphisms.tsv": "accd36ac4645e29adea93399862b3bc1c94a84e81d046abc342b3eff8796cadd",
+    "basis.tsv": "0f373ad54f4942886893214bc70a8a366c4d8ddb8ce61640d9ee4b72b14e36a5",
+    "metadata.txt": "ac1e8e385b205d8edc9ff9309dd8a0e2a8788240ed92485f585dea0407fcd65d",
+    "vectors.tsv": "c1720ebd06c0ef25e005deda4b77c02a10f6e71ba3589d67904fbbf1ba30e8bd"
+  }
+}

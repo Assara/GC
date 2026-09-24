@@ -1,0 +1,7 @@
+loop=10 vertices=14 parity=even prime=32783
+operator=(S_down*C_down+C_up*S_up)^T internal_weights=false preconditioner=left_diagonal_after_reduction
+conversion=divide_by_aut_then_normalize residuals=C_down*x,S_up*x
+rows=1703974 columns=1703974 nullity=2
+complete=true completeness_probabilistic=true residuals_verified=true
+block_size=8 seed=17 trials=1
+orientation: vertices 0..V-1 in order; edges and their endpoint directions exactly as stored in basis.tsv
