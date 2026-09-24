@@ -1,3 +1,4 @@
+#include "IO/File.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -133,9 +134,9 @@ void print_usage(const char* argv0) {
 } // namespace
 
 int main(int argc, char** argv) {
-	const int wheel_n = argc >= 2 ? std::stoi(argv[1]) : 33;
-	const int repeat = argc >= 3 ? std::stoi(argv[2]) : 1;
-	const int iterations = argc >= 4 ? std::stoi(argv[3]) : 3;
+	const int wheel_n = argc >= 2 ? gc_io::number<int>(argv[1]) : 33;
+	const int repeat = argc >= 3 ? gc_io::number<int>(argv[2]) : 1;
+	const int iterations = argc >= 4 ? gc_io::number<int>(argv[3]) : 3;
 
 	if (repeat < 0 || iterations <= 0) {
 		print_usage(argv[0]);

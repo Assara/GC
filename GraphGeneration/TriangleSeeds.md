@@ -16,6 +16,14 @@ include cut vertices: the splitting stage resolves cuts before expanding other
 vertices and emits only cut-free graphs. Keep these intermediate seeds when
 splitting; filtering them out loses valid output graphs.
 
+File I/O uses the mmap readers and writers in `IO/File.hpp`; graph6 and binary
+half-edge encodings are unchanged. Directory operations use POSIX helpers rather
+than `std::filesystem`. Stage and valence lookup uses `linear_probe_set` through
+`LinearProbeTable.hpp`, with a sorted pointer index retaining stage/group order.
+Streams are reserved for progress logs. Builds disable C++ exceptions; fatal
+errors print a diagnostic and exit with status 1. The process-rejection tests
+check this behavior, including checkpoint interruption and subsequent resume.
+
 ## Splitting and filtering
 
 Splitting degree d moves k incidences to a new vertex and adds the connecting

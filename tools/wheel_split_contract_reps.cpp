@@ -1,8 +1,9 @@
+#include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -69,7 +70,7 @@ struct in_memory_split_map_data {
 
 template <typename GraphType>
 bool load_graph_records(const std::string& path, std::vector<GraphType>& graphs) {
-	std::ifstream in(path, std::ios::binary);
+	gc_io::input in(path);
 	if (!in) {
 		return false;
 	}
@@ -84,7 +85,7 @@ bool load_graph_records(const std::string& path, std::vector<GraphType>& graphs)
 	for (auto& graph : graphs) {
 		in.read(
 			reinterpret_cast<char*>(graph.half_edges.data()),
-			static_cast<std::streamsize>(graph.half_edges.size() * sizeof(Int))
+			static_cast<std::size_t>(graph.half_edges.size() * sizeof(Int))
 		);
 		if (!in) {
 			graphs.clear();
@@ -99,10 +100,10 @@ template <typename GraphType>
 void save_graph_records(const std::string& path, const std::vector<GraphType>& graphs) {
 	const std::filesystem::path output_file(path);
 	if (output_file.has_parent_path()) {
-		std::filesystem::create_directories(output_file.parent_path());
+		gc_io::filesystem::create_directories(output_file.parent_path());
 	}
 
-	std::ofstream out(path, std::ios::binary);
+	gc_io::output out(path);
 	if (!out) {
 		std::cerr << "warning: failed to write graph records " << path << '\n';
 		return;
@@ -113,27 +114,27 @@ void save_graph_records(const std::string& path, const std::vector<GraphType>& g
 	for (const auto& graph : graphs) {
 		out.write(
 			reinterpret_cast<const char*>(graph.half_edges.data()),
-			static_cast<std::streamsize>(graph.half_edges.size() * sizeof(Int))
+			static_cast<std::size_t>(graph.half_edges.size() * sizeof(Int))
 		);
 	}
 }
 
 template <typename T>
-void write_binary_value(std::ofstream& out, const T& value) {
+void write_binary_value(gc_io::output& out, const T& value) {
 	out.write(reinterpret_cast<const char*>(&value), sizeof(value));
 }
 
 template <typename T>
-bool read_binary_value(std::ifstream& in, T& value) {
+bool read_binary_value(gc_io::input& in, T& value) {
 	in.read(reinterpret_cast<char*>(&value), sizeof(value));
 	return static_cast<bool>(in);
 }
 
 template <typename GraphType>
-void write_graph_record(std::ofstream& out, const GraphType& graph) {
+void write_graph_record(gc_io::output& out, const GraphType& graph) {
 	out.write(
 		reinterpret_cast<const char*>(graph.half_edges.data()),
-		static_cast<std::streamsize>(graph.half_edges.size() * sizeof(Int))
+		static_cast<std::size_t>(graph.half_edges.size() * sizeof(Int))
 	);
 }
 
@@ -191,13 +192,13 @@ bigInt automorphism_group_size4(const GraphType& input_graph) {
 	return minimizers.size();
 }
 
-void write_field_vector(std::ofstream& out, const fieldType* values, std::size_t size) {
+void write_field_vector(gc_io::output& out, const fieldType* values, std::size_t size) {
 	for (std::size_t i = 0; i < size; ++i) {
 		fieldType::write_value(out, values[i]);
 	}
 }
 
-bool read_field_vector(std::ifstream& in, fieldType* values, std::size_t size) {
+bool read_field_vector(gc_io::input& in, fieldType* values, std::size_t size) {
 	for (std::size_t i = 0; i < size; ++i) {
 		if (!fieldType::read_value(in, values[i])) {
 			return false;
@@ -226,7 +227,7 @@ load_split_map_columns_as_compressed_matrix(
 	const std::filesystem::path& columns_path,
 	SplitMapHeader* header_out = nullptr
 ) {
-	std::ifstream in(columns_path, std::ios::binary);
+	gc_io::input in(columns_path);
 	if (!in) {
 		std::cerr << "failed to read " << columns_path.string() << '\n';
 		return std::nullopt;
@@ -608,7 +609,7 @@ private:
 		std::vector<fieldType>& signatures,
 		DenseImageVec& yi
 	) const {
-		std::ifstream in(path, std::ios::binary);
+		gc_io::input in(path);
 		if (!in) {
 			return false;
 		}
@@ -667,10 +668,10 @@ private:
 		const DenseImageVec& yi
 	) const {
 		if (path.has_parent_path()) {
-			std::filesystem::create_directories(path.parent_path());
+			gc_io::filesystem::create_directories(path.parent_path());
 		}
 		const std::filesystem::path tmp_path = path.string() + ".tmp";
-		std::ofstream out(tmp_path, std::ios::binary | std::ios::trunc);
+		gc_io::output out(tmp_path);
 		if (!out) {
 			std::cerr << "warning: failed to write checkpoint = "
 			          << tmp_path.string() << '\n';
@@ -717,7 +718,7 @@ private:
 		std::size_t& next_step,
 		DenseImageVec& acc
 	) const {
-		std::ifstream in(path, std::ios::binary);
+		gc_io::input in(path);
 		if (!in) {
 			return false;
 		}
@@ -781,10 +782,10 @@ private:
 		const DenseImageVec& acc
 	) const {
 		if (path.has_parent_path()) {
-			std::filesystem::create_directories(path.parent_path());
+			gc_io::filesystem::create_directories(path.parent_path());
 		}
 		const std::filesystem::path tmp_path = path.string() + ".tmp";
-		std::ofstream out(tmp_path, std::ios::binary | std::ios::trunc);
+		gc_io::output out(tmp_path);
 		if (!out) {
 			std::cerr << "warning: failed to write recomputation checkpoint = "
 			          << tmp_path.string() << '\n';
@@ -976,26 +977,26 @@ bool write_representatives(
 	const std::vector<GraphType>& graphs
 ) {
 	if (output_path.has_parent_path()) {
-		std::filesystem::create_directories(output_path.parent_path());
+		gc_io::filesystem::create_directories(output_path.parent_path());
 	}
 
-	std::ofstream out(output_path, std::ios::trunc);
+	gc_io::output out(output_path);
 	if (!out) {
 		return false;
 	}
 
-	out << "graph_size: (" << +GraphType::N_VERTICES_ << "," << +GraphType::N_EDGES_ << ")\n";
-	out << "field_type: " << fieldType::name() << "\n";
-	out << "number_of_graphs: " << graphs.size() << "\n";
+	out.append("graph_size: (", +GraphType::N_VERTICES_, ",", +GraphType::N_EDGES_, ")\n");
+	out.append("field_type: ", fieldType::name(), "\n");
+	out.append("number_of_graphs: ", graphs.size(), "\n");
 	for (const auto& graph : graphs) {
 		for (Int edge = 0; edge < GraphType::N_EDGES_; ++edge) {
 			const auto [u, v] = graph.getEdge(edge);
-			out << "(" << +u << "," << +v << ")";
+			out.append("(", +u, ",", +v, ")");
 			if (edge + 1 < GraphType::N_EDGES_) {
-				out << ", ";
+				out.append(", ");
 			}
 		}
-		out << "\n";
+		out.append("\n");
 	}
 
 	return true;
@@ -1026,28 +1027,28 @@ bool write_class_file(
 	const GCType& gamma
 ) {
 	if (output_path.has_parent_path()) {
-		std::filesystem::create_directories(output_path.parent_path());
+		gc_io::filesystem::create_directories(output_path.parent_path());
 	}
 
-	std::ofstream out(output_path, std::ios::trunc);
+	gc_io::output out(output_path);
 	if (!out) {
 		return false;
 	}
 
 	using GraphType = typename GCType::GraphType;
-	out << "graph_size: (" << +GraphType::N_VERTICES_ << "," << +GraphType::N_EDGES_ << ")\n";
-	out << "field_type: " << fieldType::name() << "\n";
-	out << "number_of_graphs: " << gamma.data().size() << "\n";
+	out.append("graph_size: (", +GraphType::N_VERTICES_, ",", +GraphType::N_EDGES_, ")\n");
+	out.append("field_type: ", fieldType::name(), "\n");
+	out.append("number_of_graphs: ", gamma.data().size(), "\n");
 	for (const auto& be : gamma.data()) {
-		out << be.getCoefficient() << "; ";
+		out.append(be.getCoefficient(), "; ");
 		for (Int edge = 0; edge < GraphType::N_EDGES_; ++edge) {
 			const auto [u, v] = be.getValue().getEdge(edge);
-			out << "(" << +u << "," << +v << ")";
+			out.append("(", +u, ",", +v, ")");
 			if (edge + 1 < GraphType::N_EDGES_) {
-				out << ", ";
+				out.append(", ");
 			}
 		}
-		out << "\n";
+		out.append("\n");
 	}
 
 	return true;
@@ -1457,10 +1458,10 @@ int run_split_map_export_case(
 	const std::filesystem::path metadata_path = prefix.string() + "_metadata.txt";
 
 	if (columns_path.has_parent_path()) {
-		std::filesystem::create_directories(columns_path.parent_path());
+		gc_io::filesystem::create_directories(columns_path.parent_path());
 	}
 
-	std::ofstream columns_out(columns_path, std::ios::binary | std::ios::trunc);
+	gc_io::output columns_out(columns_path);
 	if (!columns_out) {
 		std::cerr << "failed to write " << columns_path.string() << '\n';
 		return EXIT_FAILURE;
@@ -1492,11 +1493,11 @@ int run_split_map_export_case(
 	write_binary_value(columns_out, image_vertices_u32);
 	write_binary_value(columns_out, image_edges_u32);
 	write_binary_value(columns_out, total_graphs_u64);
-	const std::streampos domain_dim_pos = columns_out.tellp();
+	const std::size_t domain_dim_pos = columns_out.tellp();
 	write_binary_value(columns_out, domain_dim_u64);
-	const std::streampos image_dim_pos = columns_out.tellp();
+	const std::size_t image_dim_pos = columns_out.tellp();
 	write_binary_value(columns_out, image_dim_u64);
-	const std::streampos entries_pos = columns_out.tellp();
+	const std::size_t entries_pos = columns_out.tellp();
 	write_binary_value(columns_out, entries_u64);
 
 	std::unordered_map<SplitGraph, std::uint32_t> image_index;
@@ -1554,29 +1555,26 @@ int run_split_map_export_case(
 
 	save_graph_records(image_basis_path.string(), image_basis);
 
-	std::ofstream metadata_out(metadata_path, std::ios::trunc);
+	gc_io::output metadata_out(metadata_path);
 	if (!metadata_out) {
 		std::cerr << "failed to write " << metadata_path.string() << '\n';
 		return EXIT_FAILURE;
 	}
-	metadata_out << "format: GC split map column binary v1\n";
-	metadata_out << "wheel: W" << +N << "\n";
-	metadata_out << "rounds: " << rounds << "\n";
-	metadata_out << "columns_file: " << columns_path.string() << "\n";
-	metadata_out << "image_basis_file: " << image_basis_path.string() << "\n";
-	metadata_out << "domain_graphs_generated: " << graphs.size() << "\n";
-	metadata_out << "domain_columns_excluding_wheel: " << domain_dim_u64 << "\n";
-	metadata_out << "skipped_wheel_columns: " << skipped_wheel << "\n";
-	metadata_out << "image_basis_size: " << image_dim_u64 << "\n";
-	metadata_out << "matrix_entries: " << entries_u64 << "\n";
-	metadata_out << "field_type: " << fieldType::name() << "\n";
-	metadata_out << "coefficient_storage_size_hint: " << coeff_size_u32 << "\n";
-	metadata_out << "coefficient_storage_type: "
-	             << (coeff_size_u32 == 0 ? "structured" : "fixed-size binary") << "\n";
-	metadata_out << "domain_graph_size: (" << +GraphType::N_VERTICES_
-	             << "," << +GraphType::N_EDGES_ << ")\n";
-	metadata_out << "image_graph_size: (" << +SplitGraph::N_VERTICES_
-	             << "," << +SplitGraph::N_EDGES_ << ")\n";
+	metadata_out.append("format: GC split map column binary v1\n");
+	metadata_out.append("wheel: W", +N, "\n");
+	metadata_out.append("rounds: ", rounds, "\n");
+	metadata_out.append("columns_file: ", columns_path.string(), "\n");
+	metadata_out.append("image_basis_file: ", image_basis_path.string(), "\n");
+	metadata_out.append("domain_graphs_generated: ", graphs.size(), "\n");
+	metadata_out.append("domain_columns_excluding_wheel: ", domain_dim_u64, "\n");
+	metadata_out.append("skipped_wheel_columns: ", skipped_wheel, "\n");
+	metadata_out.append("image_basis_size: ", image_dim_u64, "\n");
+	metadata_out.append("matrix_entries: ", entries_u64, "\n");
+	metadata_out.append("field_type: ", fieldType::name(), "\n");
+	metadata_out.append("coefficient_storage_size_hint: ", coeff_size_u32, "\n");
+	metadata_out.append("coefficient_storage_type: ", (coeff_size_u32 == 0 ? "structured" : "fixed-size binary"), "\n");
+	metadata_out.append("domain_graph_size: (", +GraphType::N_VERTICES_, ",", +GraphType::N_EDGES_, ")\n");
+	metadata_out.append("image_graph_size: (", +SplitGraph::N_VERTICES_, ",", +SplitGraph::N_EDGES_, ")\n");
 
 	std::cout << "wheel = W" << +N << '\n';
 	std::cout << "split-contract rounds = " << rounds << '\n';
@@ -1728,21 +1726,21 @@ int run_split_map_solve_case(
 	          << nonzero_coefficients << '\n';
 
 	if (solution_path.has_parent_path()) {
-		std::filesystem::create_directories(solution_path.parent_path());
+		gc_io::filesystem::create_directories(solution_path.parent_path());
 	}
-	std::ofstream out(solution_path, std::ios::trunc);
+	gc_io::output out(solution_path);
 	if (!out) {
 		std::cerr << "failed to write " << solution_path.string() << '\n';
 		return EXIT_FAILURE;
 	}
-	out << "wheel: W" << +N << "\n";
-	out << "rounds: " << rounds << "\n";
-	out << "columns_file: " << columns_path.string() << "\n";
-	out << "domain_columns_excluding_wheel: " << solver.matrix().domain_dim() << "\n";
-	out << "nonzero_solution_coefficients: " << nonzero_coefficients << "\n";
+	out.append("wheel: W", +N, "\n");
+	out.append("rounds: ", rounds, "\n");
+	out.append("columns_file: ", columns_path.string(), "\n");
+	out.append("domain_columns_excluding_wheel: ", solver.matrix().domain_dim(), "\n");
+	out.append("nonzero_solution_coefficients: ", nonzero_coefficients, "\n");
 	for (std::size_t i = 0; i < solver.matrix().domain_dim(); ++i) {
 		if ((*solution)[i] != fieldType{}) {
-			out << i << " " << (*solution)[i] << "\n";
+			out.append(i, " ", (*solution)[i], "\n");
 		}
 	}
 	std::cout << "saved solution = " << solution_path.string() << '\n';
@@ -3389,8 +3387,8 @@ int main(int argc, char** argv) {
 		return EXIT_FAILURE;
 	}
 
-	const int wheel_n = std::stoi(argv[1]);
-	const int rounds = std::stoi(argv[2]);
+	const int wheel_n = gc_io::number<int>(argv[1]);
+	const int rounds = gc_io::number<int>(argv[2]);
 	if (rounds < 0) {
 		print_usage(argv[0]);
 		return EXIT_FAILURE;
@@ -3459,7 +3457,7 @@ int main(int argc, char** argv) {
 
 	std::size_t checkpoint_interval = 0;
 	if (argc >= 7) {
-		const int parsed_interval = std::stoi(argv[6]);
+		const int parsed_interval = gc_io::number<int>(argv[6]);
 		if (parsed_interval < 0) {
 			print_usage(argv[0]);
 			return EXIT_FAILURE;

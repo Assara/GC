@@ -96,14 +96,18 @@ class linear_probe_set {
 		}
 
 		bool contains(const Value& value) const noexcept {
-			if (value.empty() || capacity_ == 0) return false;
+			return find(value) != nullptr;
+		}
+
+		const Value* find(const Value& value) const noexcept {
+			if (value.empty() || capacity_ == 0) return nullptr;
 			const size_type mask = capacity_ - 1;
 			size_type index = value.hash() & mask;
 			while (!values_[index].empty()) {
-				if (values_[index] == value) return true;
+				if (values_[index] == value) return &values_[index];
 				index = (index + 1) & mask;
 			}
-			return false;
+			return nullptr;
 		}
 
 		size_type size() const noexcept { return size_; }

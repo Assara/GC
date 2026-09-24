@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/File.hpp"
 
 #include "VectorSpace/LinComb.hpp"
 #include "VectorSpace/FiniteSubSpace.hpp"
@@ -1140,6 +1141,16 @@ class GC {
 			for (const auto& elem : elems) {
 				elem.getValue().print(out);
 				out << "Coefficient: " << elem.getCoefficient() << "\n\n";
+			}
+		}
+
+			void write(gc_io::output& out) const {
+			{ out.append("GC print of size : ", vec.size(), '\n'); out.flush(); }
+			{ out.append("Coefficient type : ", fieldType::name(), '\n'); out.flush(); }
+			const auto& elems = vec.raw_elements();
+			for (const auto& elem : elems) {
+				elem.getValue().write(out);
+				out.append("Coefficient: ", elem.getCoefficient(), "\n\n");
 			}
 		}
 

@@ -1,5 +1,6 @@
+#include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <regex>
 #include <string>
@@ -14,16 +15,16 @@ template <typename GCType>
 int run_for_file(const std::filesystem::path& input_path, const std::filesystem::path& output_path) {
 	using GraphType = typename GCType::GraphType;
 
-	std::ifstream in(input_path);
+	gc_io::input in(input_path);
 	if (!in) {
 		std::cerr << "failed to open input: " << input_path << '\n';
 		return 1;
 	}
 
 	if (output_path.has_parent_path()) {
-		std::filesystem::create_directories(output_path.parent_path());
+		gc_io::filesystem::create_directories(output_path.parent_path());
 	}
-	std::ofstream out(output_path, std::ios::trunc);
+	gc_io::output out(output_path);
 	if (!out) {
 		std::cerr << "failed to open output: " << output_path << '\n';
 		return 1;
@@ -32,12 +33,12 @@ int run_for_file(const std::filesystem::path& input_path, const std::filesystem:
 	std::string graph_size_line;
 	std::string field_type_line;
 	std::string count_line;
-	if (!std::getline(in, graph_size_line)
-		|| !std::getline(in, field_type_line)) {
+	if (!gc_io::getline(in, graph_size_line)
+		|| !gc_io::getline(in, field_type_line)) {
 		std::cerr << "input header is incomplete\n";
 		return 1;
 	}
-	while (std::getline(in, count_line) && count_line.rfind("number_of_graphs:", 0) != 0) {}
+	while (gc_io::getline(in, count_line) && count_line.rfind("number_of_graphs:", 0) != 0) {}
 	if (count_line.rfind("number_of_graphs:", 0) != 0) {
 		std::cerr << "input header is incomplete\n";
 		return 1;
@@ -49,7 +50,7 @@ int run_for_file(const std::filesystem::path& input_path, const std::filesystem:
 	std::string line;
 	std::size_t total_terms = 0;
 	std::size_t filtered_terms = 0;
-	while (std::getline(in, line)) {
+	while (gc_io::getline(in, line)) {
 		if (line.empty()) {
 			continue;
 		}
@@ -62,8 +63,8 @@ int run_for_file(const std::filesystem::path& input_path, const std::filesystem:
 
 		fieldType coeff;
 		{
-			std::istringstream coeff_stream(line.substr(0, semicolon));
-			if (!(coeff_stream >> coeff)) {
+			gc_io::tokens coeff_tokens(std::string_view(line).substr(0, semicolon));
+			if (!gc_io::parse_field(coeff_tokens.next(), coeff)) {
 				std::cerr << "failed to parse coefficient in line: " << line << '\n';
 				return 1;
 			}
@@ -79,8 +80,8 @@ int run_for_file(const std::filesystem::path& input_path, const std::filesystem:
 				std::cerr << "too many edges in line: " << line << '\n';
 				return 1;
 			}
-			graph.half_edges[2 * edge_index] = static_cast<Int>(std::stoi((*it)[1].str()));
-			graph.half_edges[2 * edge_index + 1] = static_cast<Int>(std::stoi((*it)[2].str()));
+			graph.half_edges[2 * edge_index] = static_cast<Int>(gc_io::number<int>((*it)[1].str()));
+			graph.half_edges[2 * edge_index + 1] = static_cast<Int>(gc_io::number<int>((*it)[2].str()));
 			++edge_index;
 		}
 
@@ -97,19 +98,19 @@ int run_for_file(const std::filesystem::path& input_path, const std::filesystem:
 		kept_terms.emplace_back(graph, coeff);
 	}
 
-	out << "graph_size: (" << +GraphType::N_VERTICES_ << "," << +GraphType::N_EDGES_ << ")\n";
-	out << "field_type: " << fieldType::name() << "\n";
-	out << "number_of_graphs: " << kept_terms.size() << '\n';
+	out.append("graph_size: (", +GraphType::N_VERTICES_, ",", +GraphType::N_EDGES_, ")\n");
+	out.append("field_type: ", fieldType::name(), "\n");
+	out.append("number_of_graphs: ", kept_terms.size(), '\n');
 	for (const auto& be : kept_terms) {
-		out << be.getCoefficient() << "; ";
+		out.append(be.getCoefficient(), "; ");
 		for (Int edge = 0; edge < GraphType::N_EDGES_; ++edge) {
 			const auto [u, v] = be.getValue().getEdge(edge);
-			out << "(" << +u << "," << +v << ")";
+			out.append("(", +u, ",", +v, ")");
 			if (edge + 1 < GraphType::N_EDGES_) {
-				out << ", ";
+				out.append(", ");
 			}
 		}
-		out << '\n';
+		out.append('\n');
 	}
 
 	std::cout << "input = " << input_path << '\n';
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 
-	const int wheel = std::stoi(argv[1]);
+	const int wheel = gc_io::number<int>(argv[1]);
 	const std::filesystem::path input_path = argv[2];
 	const std::filesystem::path output_path = argv[3];
 

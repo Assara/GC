@@ -89,7 +89,7 @@ All coefficient arenas and frame storage are allocated by the constructor;
 `step()` performs one stable transition: frame setup, one leaf discrepancy
 update, a residual multiplication, or a final basis multiplication. `process()`
 continues from the current state rather than restarting. Its progress callback
-runs at safe boundaries, where the caller can save and optionally throw to
+runs at safe boundaries, where the caller can save and optionally exit the process to
 pause. The number of processed leaf terms can reach the training length before
 all basis multiplications finish; use `complete()` for completion.
 

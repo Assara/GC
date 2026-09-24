@@ -1,10 +1,11 @@
+#include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <random>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <vector>
 
@@ -13,23 +14,23 @@
 namespace {
 
 template <typename GraphType>
-void write_graph_line(std::ostream& out, const GraphType& graph) {
+void write_graph_line(gc_io::output& out, const GraphType& graph) {
 	for (Int edge = 0; edge < GraphType::N_EDGES_; ++edge) {
 		const auto [u, v] = graph.getEdge(edge);
-		out << "(" << +u << "," << +v << ")";
+		out.append("(", +u, ",", +v, ")");
 		if (edge + 1 < GraphType::N_EDGES_) {
-			out << ", ";
+			out.append(", ");
 		}
 	}
-	out << '\n';
+	out.append('\n');
 }
 
 std::uint64_t parse_number_of_graphs(const std::string& line) {
 	const std::string prefix = "number_of_graphs: ";
 	if (!line.starts_with(prefix)) {
-		throw std::runtime_error("expected number_of_graphs header");
+		gc_io::fail("expected number_of_graphs header");
 	}
-	return std::stoull(line.substr(prefix.size()));
+	return gc_io::number<unsigned long long>(line.substr(prefix.size()));
 }
 
 template <typename GraphType>
@@ -40,24 +41,24 @@ GraphType parse_graph_line(const std::string& line) {
 	for (Int edge = 0; edge < GraphType::N_EDGES_; ++edge) {
 		pos = line.find('(', pos);
 		if (pos == std::string::npos) {
-			throw std::runtime_error("missing '(' while parsing graph line");
+			gc_io::fail("missing '(' while parsing graph line");
 		}
 		++pos;
 
 		std::size_t next_pos = 0;
-		const int u = std::stoi(line.substr(pos), &next_pos);
+		const int u = gc_io::number<int>(line.substr(pos), &next_pos);
 		pos += next_pos;
 
 		if (pos >= line.size() || line[pos] != ',') {
-			throw std::runtime_error("missing ',' while parsing graph line");
+			gc_io::fail("missing ',' while parsing graph line");
 		}
 		++pos;
 
-		const int v = std::stoi(line.substr(pos), &next_pos);
+		const int v = gc_io::number<int>(line.substr(pos), &next_pos);
 		pos += next_pos;
 
 		if (pos >= line.size() || line[pos] != ')') {
-			throw std::runtime_error("missing ')' while parsing graph line");
+			gc_io::fail("missing ')' while parsing graph line");
 		}
 		++pos;
 
@@ -98,16 +99,16 @@ int run_case(
 	const std::filesystem::path& output_path,
 	std::uint64_t seed
 ) {
-	std::ifstream in(input_path);
+	gc_io::input in(input_path);
 	if (!in) {
 		std::cerr << "failed to open input: " << input_path << '\n';
 		return 1;
 	}
 
 	if (output_path.has_parent_path()) {
-		std::filesystem::create_directories(output_path.parent_path());
+		gc_io::filesystem::create_directories(output_path.parent_path());
 	}
-	std::ofstream out(output_path, std::ios::trunc);
+	gc_io::output out(output_path);
 	if (!out) {
 		std::cerr << "failed to open output: " << output_path << '\n';
 		return 1;
@@ -116,9 +117,9 @@ int run_case(
 	std::string graph_size_line;
 	std::string field_type_line;
 	std::string count_line;
-	if (!std::getline(in, graph_size_line)
-		|| !std::getline(in, field_type_line)
-		|| !std::getline(in, count_line)) {
+	if (!gc_io::getline(in, graph_size_line)
+		|| !gc_io::getline(in, field_type_line)
+		|| !gc_io::getline(in, count_line)) {
 		std::cerr << "input header is incomplete\n";
 		return 1;
 	}
@@ -126,13 +127,13 @@ int run_case(
 	const std::uint64_t total_graphs = parse_number_of_graphs(count_line);
 	std::mt19937_64 rng(seed);
 
-	out << "graph_size: (" << +GraphType::N_VERTICES_ << "," << +GraphType::N_EDGES_ << ")\n";
-	out << "field_type: " << fieldType::name() << "\n";
-	out << "number_of_graphs: " << total_graphs << "\n";
+	out.append("graph_size: (", +GraphType::N_VERTICES_, ",", +GraphType::N_EDGES_, ")\n");
+	out.append("field_type: ", fieldType::name(), "\n");
+	out.append("number_of_graphs: ", total_graphs, "\n");
 
 	std::string line;
 	std::uint64_t written = 0;
-	while (std::getline(in, line)) {
+	while (gc_io::getline(in, line)) {
 		if (line.empty()) {
 			continue;
 		}
@@ -166,10 +167,10 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 
-	const int wheel = std::stoi(argv[1]);
+	const int wheel = gc_io::number<int>(argv[1]);
 	const std::filesystem::path input_path = argv[2];
 	const std::filesystem::path output_path = argv[3];
-	const std::uint64_t seed = argc >= 5 ? std::stoull(argv[4]) : 123456789ULL;
+	const std::uint64_t seed = argc >= 5 ? gc_io::number<unsigned long long>(argv[4]) : 123456789ULL;
 
 	switch (wheel) {
 	case 7:

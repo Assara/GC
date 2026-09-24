@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <span>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <vector>
 #include "graph.hpp"
 #include "GraphStandardizer.hpp"
@@ -31,7 +31,7 @@ class TriangleSeedKeyStandardizer {
         } else if constexpr (V < 2 * MaxLoop + 1) {
             return dispatch<V + 1>(vertices, edges);
         }
-        throw std::invalid_argument("unreachable triangle graph dimensions");
+        gc_io::fail("unreachable triangle graph dimensions");
     }
 public:
     std::vector<Int> canonical_key(int vertices, std::span<const Int> edges) const {

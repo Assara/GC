@@ -1,8 +1,9 @@
+#include "IO/File.hpp"
 #include "VectorSpace/modular_dot32783.hpp"
 #include <chrono>
 #include <iostream>
 #include <random>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <vector>
 #include <array>
 #include <string>
@@ -10,7 +11,7 @@
 using namespace VectorSpace::experimental;
 using K=Z32783;
 using Clock=std::chrono::steady_clock;
-void require(bool ok){if(!ok)throw std::runtime_error("modular dot mismatch");}
+void require(bool ok){if(!ok)gc_io::fail("modular dot mismatch");}
 template<class T> void check(const std::vector<T>& a,const std::vector<T>& b,std::size_t n,std::size_t sa,std::size_t sb,K expected){
  require(dot32783<DotMethod::integer>(a.data(),b.data(),n,sa,sb)==expected);
  require(dot32783<DotMethod::floating_integer_reduce>(a.data(),b.data(),n,sa,sb)==expected);
@@ -82,16 +83,16 @@ void benchmark(std::size_t n,std::size_t width,int threads,bool packed_only=fals
  if(k==4)std::cout<<" separate_conversion_seconds="<<conversion;
  std::cout<<std::endl;}
 }
-int main(int argc,char**argv){try{
+int main(int argc,char**argv){{
  correctness();if(argc>1 && std::string(argv[1])=="--test-only")return 0;
  // Width 8 is the actual strided projection. Width 1 models a contiguous
  // recurrence dot with the same number of scalar terms as L10 degree * 8.
  if(argc==5 && std::string(argv[1])=="--case") {
-  const auto n=std::stoull(argv[2]),width=std::stoull(argv[3]);const int threads=std::stoi(argv[4]);
-  if(!n || !width || threads<1)throw std::invalid_argument("positive dimensions and threads required");
+  const auto n=gc_io::number<unsigned long long>(argv[2]),width=gc_io::number<unsigned long long>(argv[3]);const int threads=gc_io::number<int>(argv[4]);
+  if(!n || !width || threads<1)gc_io::fail("positive dimensions and threads required");
   benchmark(n,width,threads);return 0;
  }
  bool packed_only=argc>1 && std::string(argv[1])=="--packed-only";
  for(int threads:{1,8}){benchmark(68987,8,threads,packed_only);benchmark(1703974,8,threads,packed_only);}
  if(!packed_only)benchmark(1703976,1,1);
-}catch(const std::exception&e){std::cerr<<e.what()<<std::endl;return 1;}}
+}}

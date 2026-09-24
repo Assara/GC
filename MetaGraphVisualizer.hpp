@@ -1,9 +1,8 @@
 #pragma once
+#include "IO/File.hpp"
 
 #include <filesystem>
-#include <fstream>
 #include <functional>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -24,7 +23,7 @@ class MetaGraphVisualizer {
 			LabelFn&& label_fn,
 			const Options& options
 		) {
-			std::ostringstream out;
+			gc_io::text out;
 			std::unordered_map<A, std::string> node_ids;
 			std::unordered_set<A> hair_nodes(meta_graph.hair.begin(), meta_graph.hair.end());
 			std::size_t next_id = 0;
@@ -45,30 +44,30 @@ class MetaGraphVisualizer {
 				ensure_id(node);
 			}
 
-			out << "graph " << options.graph_name << " {\n";
-			out << "  layout=neato;\n";
-			out << "  overlap=false;\n";
-			out << "  splines=true;\n";
-			out << "  node [shape=circle, style=filled, fillcolor=white, fontname=\"Helvetica\"];\n";
-			out << "  edge [fontname=\"Helvetica\"];\n";
+			out.append("graph ", options.graph_name, " {\n");
+			out.append("  layout=neato;\n");
+			out.append("  overlap=false;\n");
+			out.append("  splines=true;\n");
+			out.append("  node [shape=circle, style=filled, fillcolor=white, fontname=\"Helvetica\"];\n");
+			out.append("  edge [fontname=\"Helvetica\"];\n");
 
 			for (const auto& [node, node_id] : node_ids) {
-				out << "  " << node_id << " [label=\"" << label_fn(node) << "\"";
+				out.append("  ", node_id, " [label=\"", label_fn(node), "\"");
 				if (options.highlight_hair && hair_nodes.contains(node)) {
-					out << ", fillcolor=\"#ffe082\"";
+					out.append(", fillcolor=\"#ffe082\"");
 				}
-				out << "];\n";
+				out.append("];\n");
 			}
 
 			for (const auto& edge : meta_graph.edges) {
-				out << "  " << node_ids.at(edge.x) << " -- " << node_ids.at(edge.y);
+				out.append("  ", node_ids.at(edge.x), " -- ", node_ids.at(edge.y));
 				if (options.show_edge_labels) {
-					out << " [label=\"" << edge.common_boundary_components.size() << "\"]";
+					out.append(" [label=\"", edge.common_boundary_components.size(), "\"]");
 				}
-				out << ";\n";
+				out.append(";\n");
 			}
 
-			out << "}\n";
+			out.append("}\n");
 			return out.str();
 		}
 
@@ -79,7 +78,7 @@ class MetaGraphVisualizer {
 			LabelFn&& label_fn,
 			const Options& options
 		) {
-			std::ofstream out(output_path);
-			out << to_dot(meta_graph, std::forward<LabelFn>(label_fn), options);
+			gc_io::output out(output_path);
+			out.append(to_dot(meta_graph, std::forward<LabelFn>(label_fn), options));
 		}
 };

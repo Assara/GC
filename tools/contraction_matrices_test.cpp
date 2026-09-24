@@ -1,3 +1,4 @@
+#include "tests/ProcessChecks.hpp"
 #include <cassert>
 #include <iostream>
 #include "GraphHomology/StackedContraction.hpp"
@@ -41,7 +42,7 @@ void storage_checks() {
     ContractionMatrixBuilder a,b; a.rows = b.rows = 1;
     entries = {{0,1}}; a.append_column(entries); b.append_column(entries);
     bool failed = false;
-    try { check_chain(std::move(a).finish(),std::move(b).finish()); } catch (const std::runtime_error&) { failed = true; }
+    failed = test_support::fails([&] { check_chain(std::move(a).finish(),std::move(b).finish()); });
     assert(failed);
 }
 
@@ -252,13 +253,11 @@ void conversion_checks() {
     assert(basis[0]==std::vector<fieldType>({1,fieldType{2}.inv(),fieldType{-3}/fieldType{2}}));
     bool rejected=false;
     basis={{1,0,0}};
-    try {convert_natural_representatives<fieldType>(basis,down,adj);}
-    catch(const std::runtime_error&) {rejected=true;}
+    rejected = test_support::fails([&] {convert_natural_representatives<fieldType>(basis,down,adj);});
     assert(rejected);
     adj.middle_aut[0]=fieldType::characteristic();
     rejected=false;
-    try {check_automorphism_units<fieldType>(adj);}
-    catch(const std::runtime_error&) {rejected=true;}
+    rejected = test_support::fails([&] {check_automorphism_units<fieldType>(adj);});
     assert(rejected);
 }
 
@@ -275,23 +274,20 @@ void natural_safety_checks() {
     adj.down=natural_adjoint(down,source,target);
     adj.up=natural_adjoint(up,std::span<const std::uint64_t>{},source);
     bool rejected=false;
-    try { NaturalComposition<fieldType,std::int32_t> narrow(down,up,adj,1); }
-    catch(const std::overflow_error&) { rejected=true; }
+    rejected = test_support::fails([&] { NaturalComposition<fieldType,std::int32_t> narrow(down,up,adj,1); });
     assert(rejected);
     NaturalComposition<fieldType,std::int64_t> wide(down,up,adj,1);
     std::vector<fieldType> input{fieldType{-1}},output(1);
     wide.apply(input,output);
     assert(output[0]==fieldType{-70000});
     rejected=false;
-    try { auto invalid=natural_adjoint(down,two,source); }
-    catch(const std::runtime_error&) { rejected=true; }
+    rejected = test_support::fails([&] { auto invalid=natural_adjoint(down,two,source); });
     assert(rejected);
     const std::array<std::uint64_t,1> large{UINT64_MAX};
     auto cancelled=natural_adjoint(down,large,large);
     assert(cancelled.coefficients[0]==-1);
     rejected=false;
-    try { auto invalid=natural_adjoint(down,source,large); }
-    catch(const std::overflow_error&) { rejected=true; }
+    rejected = test_support::fails([&] { auto invalid=natural_adjoint(down,source,large); });
     assert(rejected);
 }
 

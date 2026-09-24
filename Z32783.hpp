@@ -1,9 +1,9 @@
 #pragma once
+#include "IO/File.hpp"
 #include <concepts>
 #include <cstdint>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <ostream>
-#include <istream>
 #include <random>
 #include <string>
 #include <type_traits>
@@ -35,7 +35,8 @@ class Z32783 {
 		return static_cast<std::uint32_t>(sizeof(serialized_value_type));
 	}
 	static std::string name() { return "Z32783"; }
-	static Z32783 sample(std::mt19937_64& rng) {
+	template<class Random>
+	static Z32783 sample(Random& rng) {
 		std::uniform_int_distribution<std::uint64_t> dist(0, characteristic() - 1);
 		return Z32783{dist(rng)};
 	}
@@ -87,7 +88,7 @@ class Z32783 {
 	}
 	Z32783& operator*=(const Z32783& o) { return *this = *this * o; }
 
-	// Division (mod MOD): multiply by inverse; throws on division by zero
+	// Division (mod MOD): multiply by inverse; exits on division by zero
 	// Exact signed-byte overloads; larger integers retain field conversion.
 	template <std::same_as<std::int8_t> Small>
 	Z32783 operator*(Small scalar) const { return *this * Z32783{scalar}; }
@@ -99,7 +100,7 @@ class Z32783 {
 	Z32783& operator*=(Small scalar) { return *this = *this * scalar; }
 
 	Z32783 operator/(const Z32783& o) const {
-		if (o.v_ == 0) throw std::domain_error("division by zero");
+		if (o.v_ == 0) gc_io::fail("division by zero");
 		return *this * o.inv();
 	}
 	Z32783& operator/=(const Z32783& o) {
@@ -109,7 +110,7 @@ class Z32783 {
 	// Multiplicative inverse via Fermat: a^(MOD-2) mod MOD
 	// Unrolled for (MOD-2) = 32781 = 0b1_0000_0000_0000_1101 (bits 0,2,3,15 set)
 	Z32783 inv() const {
-		if (v_ == 0) throw std::domain_error("division by zero");
+		if (v_ == 0) gc_io::fail("division by zero");
 
 		Z32783 a(v_);      // v^1
 		a = a * a;              // v^2   (bit 1 = 0)
@@ -140,20 +141,20 @@ class Z32783 {
 		return r;  // v^(MOD-2) = v^{-1} mod MOD
 	}
 
-	static void write_serialized_value(std::ostream& out, const serialized_value_type& value) {
+	static void write_serialized_value(gc_io::output& out, const serialized_value_type& value) {
 		out.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 
-	static bool read_serialized_value(std::istream& in, serialized_value_type& value) {
+	static bool read_serialized_value(gc_io::input& in, serialized_value_type& value) {
 		in.read(reinterpret_cast<char*>(&value), sizeof(value));
 		return static_cast<bool>(in);
 	}
 
-	static void write_value(std::ostream& out, const Z32783& value) {
+	static void write_value(gc_io::output& out, const Z32783& value) {
 		write_serialized_value(out, value.value());
 	}
 
-	static bool read_value(std::istream& in, Z32783& value) {
+	static bool read_value(gc_io::input& in, Z32783& value) {
 		serialized_value_type storage{};
 		if (!read_serialized_value(in, storage)) {
 			return false;
@@ -172,9 +173,4 @@ class Z32783 {
 // Stream operators for easy I/O with iostreams
 inline std::ostream& operator<<(std::ostream& os, const Z32783& a) {
 	return os << a.value();
-}
-inline std::istream& operator>>(std::istream& is, Z32783& a) {
-	long long x; // accepts negatives, etc.
-	if (is >> x) a = Z32783{x};
-	return is;
 }

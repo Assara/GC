@@ -43,7 +43,7 @@ SmallSignedInt multiplication overloads.
 
 Rank results are **Monte Carlo estimates**, not deterministic certificates.
 Agreement between trials and recurrence checks does not prove that projections
-have observed every invariant factor. A recurrence failure throws; changing the
+have observed every invariant factor. A recurrence failure prints a diagnostic and exits with status 1; changing the
 seed or block width is available through options. Small exact-elimination tests
 are the correctness oracle, never an implicit fallback inside this solver.
 
@@ -92,7 +92,7 @@ usual block workspace, output storage is O(domain_dimension * nullity); a large
 nullspace can therefore be expensive even for a sparse input. Sampling is bounded
 by ceil(estimated_nullity / block_size) + trials blocks. On exhaustion, the result
 contains the verified independent vectors found so far and `complete` is false.
-Rank recurrence failures retain the existing exception behavior. No field-retry
+Rank recurrence failures print a diagnostic and exit with status 1. No field-retry
 logic or homology interpretation is included.
 
 `complete` is conditional on the Monte Carlo rank estimate, not a deterministic
@@ -253,8 +253,7 @@ nullspace reconstruction allocation.
 `options.sequence_capacity` sets the maximum number of projected blocks.
 Zero reserves the initial batch plus one doubling, capped by the solver's
 training limit, with holdout space added. At capacity exhaustion the solver
-saves its state to `options.checkpoint_path` and throws, allowing the allocations
-to be released. Restart with a larger capacity and `resume_checkpoint=true`.
+saves its state to `options.checkpoint_path` and exits with status 1, releasing the process allocations. Restart with a larger capacity and `resume_checkpoint=true`.
 The default algorithm still uses separate Krylov and recurrence stages.
 
 `mmap_archive.hpp` provides a shared binary backend. Each component writes a

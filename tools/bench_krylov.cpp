@@ -1,3 +1,4 @@
+#include "IO/Error.hpp"
 #include <chrono>
 #include <iostream>
 #include <random>
@@ -13,8 +14,8 @@
 using K=fieldType;
 using Clock=std::chrono::steady_clock;
 int main(int argc,char** argv) {
- try {
-  if(argc!=2)throw std::invalid_argument("usage: bench_krylov GRAPH_DIRECTORY");
+ {
+  if(argc!=2)gc_io::fail("usage: bench_krylov GRAPH_DIRECTORY");
   constexpr std::size_t b=8,steps=32;constexpr int threads=8;
   auto start=Clock::now();
   std::cerr<<"building graph matrices"<<std::endl;
@@ -53,5 +54,5 @@ int main(int argc,char** argv) {
    const auto elapsed=std::chrono::duration<double>(Clock::now()-begin).count();
    std::cout<<repeat<<','<<steps<<','<<n<<','<<elapsed<<','<<elapsed/steps<<','<<checksum.value()<<std::endl;
   }
- }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+ }
 }

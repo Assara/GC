@@ -287,6 +287,10 @@ namespace VectorSpace {
 					return elements.front();
 				}
 
+				const BasisElement<T, k>& front() const {
+					return elements.front();
+				}
+
 				inline void reserve(size_t size) {
 					elements.reserve(size);
 				}

@@ -1,15 +1,18 @@
+#include "IO/Directory.hpp"
+#include "IO/File.hpp"
+#include "IO/Error.hpp"
 #include "GraphGeneration/TriangleSplitCommon.hpp"
 
 namespace {
 using namespace GraphGeneration::triangle_split_detail;
 
 class Pipeline {
-    std::filesystem::path input_, output_;
-    std::map<int, std::size_t> seed_counts_;
-    std::ofstream counts_;
+    std::string input_, output_;
+    linear_probe_table<int, std::size_t> seed_counts_;
+    gc_io::output counts_;
     GraphGeneration::SplitStageEstimator estimator_;
 
-    std::filesystem::path seed_path(int vertices) const {
+    std::string seed_path(int vertices) const {
         return triangle_seed_path(input_, vertices);
     }
 
@@ -19,22 +22,21 @@ class Pipeline {
         auto last_progress = started;
         std::size_t loaded = 0;
         if (seed_counts_.contains(V)) {
-            std::ifstream input(seed_path(V));
-            if (!input) throw std::runtime_error("cannot open seed file");
-            for (std::string line; std::getline(input, line);) {
+            gc_io::input input(seed_path(V));
+            if (!input) gc_io::fail("cannot open seed file");
+            for (std::string line; gc_io::getline(input, line);) {
                 if (!line.empty() && line.back() == '\r') line.pop_back();
                 stage.add(read_seed<V>(line));
                 ++loaded;
             }
             if (!input.eof() || loaded != seed_counts_.at(V))
-                throw std::runtime_error("seed file count does not match counts.tsv");
+                gc_io::fail("seed file count does not match counts.tsv");
         }
         auto parents = stage.take_sorted();
         std::cout << "Starting L=" << loop_number << " V=" << V
                   << " seeds=" << loaded << " graphs=" << parents.size() << std::endl;
-        std::ofstream graphs(output_ / ("graphs_L" + std::to_string(loop_number)
-            + "_V" + std::to_string(V) + ".g6"));
-        graphs.exceptions(std::ios::badbit | std::ios::failbit);
+        gc_io::output graphs(gc_io::join(output_, ("graphs_L" + std::to_string(loop_number)
+            + "_V" + std::to_string(V) + ".g6")));
         std::size_t output_count = 0;
         Stage<V + 1> next;
         if constexpr (V < max_vertices) {
@@ -83,16 +85,16 @@ class Pipeline {
         if constexpr (V < max_vertices) {
             // Stable parents and separate output flags preserve serial file order.
             std::vector<unsigned char> output_flags(parents.size());
-            std::atomic<bool> failed{false};
+
             std::atomic<std::size_t> processed{0};
-            std::exception_ptr error;
+
             #pragma omp parallel
             {
                 const int worker = omp_get_thread_num();
                 #pragma omp for schedule(dynamic, 8)
                 for (std::size_t i = 0; i < parents.size(); ++i) {
-                    if (failed.load(std::memory_order_relaxed)) continue;
-                    try {
+
+                    {
                         output_flags[i] = expand(parents[i], next);
                         const auto done = processed.fetch_add(1, std::memory_order_relaxed) + 1;
                         if (worker == 0) {
@@ -103,16 +105,10 @@ class Pipeline {
                                 last_progress = now;
                             }
                         }
-                    } catch (...) {
-                        failed.store(true, std::memory_order_relaxed);
-                        #pragma omp critical(triangle_split_error)
-                        {
-                            if (!error) error = std::current_exception();
-                        }
                     }
                 }
             }
-            if (error) std::rethrow_exception(error);
+
             for (std::size_t i = 0; i < parents.size(); ++i) {
                 if (!output_flags[i]) continue;
                 write_graph6<V>(graphs, parents[i]);
@@ -139,9 +135,7 @@ class Pipeline {
         graphs.close();
         const double seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - started).count();
-        counts_ << loop_number << '\t' << V << '\t' << V - 1 + loop_number
-                << '\t' << loaded << '\t' << stage.candidates() << '\t' << output_count
-                << '\t' << seconds << std::endl;
+        { counts_.append(loop_number, '\t', V, '\t', V - 1 + loop_number, '\t', loaded, '\t', stage.candidates(), '\t', output_count, '\t', seconds, '\n'); counts_.flush(); }
         std::cout << "Finished V=" << V << " candidates=" << stage.candidates()
                   << " graphs=" << output_count << " pending_cut_graphs=" << parents.size() - output_count
                   << " seconds=" << seconds << std::endl;
@@ -150,17 +144,16 @@ class Pipeline {
     }
 
 public:
-    void run(const std::filesystem::path& input, const std::filesystem::path& output) {
+    void run(const std::string& input, const std::string& output) {
         estimator_ = {};
         input_ = input;
         output_ = output;
         seed_counts_ = read_triangle_seed_counts(input_);
-        if (!output_.parent_path().empty()) std::filesystem::create_directories(output_.parent_path());
-        if (!std::filesystem::create_directory(output_))
-            throw std::runtime_error("use a fresh output directory: " + output_.string());
-        counts_.open(output_ / "counts.tsv");
-        counts_.exceptions(std::ios::badbit | std::ios::failbit);
-        counts_ << "loop\tvertices\tedges\tseed_records\tcandidates\tgraphs\tseconds\n";
+        if (!gc_io::parent_path(output_).empty()) gc_io::create_directories(gc_io::parent_path(output_));
+        if (!gc_io::create_directory(output_))
+            gc_io::fail("use a fresh output directory: " + output_);
+        counts_.open(gc_io::join(output_, "counts.tsv"));
+        counts_.append("loop\tvertices\tedges\tseed_records\tcandidates\tgraphs\tseconds\n");
         const auto started = std::chrono::steady_clock::now();
         process<first_vertices>({});
         counts_.close();
@@ -175,15 +168,12 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: " << argv[0] << " TRIANGLE_SEED_DIRECTORY NEW_OUTPUT_DIRECTORY\n";
         return 2;
     }
-    try {
+    {
         std::cout << "Triangle seed splitting: loop=" << loop_number
                   << " max_vertices=" << max_vertices << "; all vertices of valence > 3, no duplication\n";
 #ifdef GC_TRIANGLE_PARALLEL_SPLITS
         std::cout << "OpenMP workers=" << omp_get_max_threads() << std::endl;
 #endif
         Pipeline{}.run(argv[1], argv[2]);
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        return 1;
     }
 }

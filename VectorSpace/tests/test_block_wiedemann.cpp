@@ -1,13 +1,14 @@
+#include "tests/ProcessChecks.hpp"
 #include <iostream>
 #include <random>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include "VectorSpace/block_wiedemann.hpp"
 #include "VectorSpace/sparse_rank.hpp"
 using K=fieldType;
 using Matrix=compressed_sparse_matrix<K>;
 using Solver=VectorSpace::block_wiedemann_solver<K>;
 std::size_t cases=0;
-void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+void require(bool ok,const char* message){if(!ok)gc_io::fail(message);}
 Matrix matrix(const std::vector<std::vector<K>>& a,std::size_t n) {
     Matrix m(a.size());
     for(std::size_t c=0;c<n;++c) {
@@ -23,7 +24,7 @@ void check(const Matrix& m,std::size_t block,std::uint64_t seed=17) {
     Solver solver(m,config);
     auto rank=solver.rank();
     auto exact=VectorSpace::sparse_rank<K>::compute(m);
-    if(rank.rank!=exact.rank){std::cerr<<"rows="<<m.image_dim()<<" cols="<<m.domain_dim()<<" block="<<block<<" got="<<rank.rank<<" expected="<<exact.rank<<'\n';throw std::runtime_error("rank mismatch");}
+    if(rank.rank!=exact.rank){std::cerr<<"rows="<<m.image_dim()<<" cols="<<m.domain_dim()<<" block="<<block<<" got="<<rank.rank<<" expected="<<exact.rank<<'\n';gc_io::fail("rank mismatch");}
     require(rank.nullity==exact.nullity,"nullity mismatch");
     auto kernel=solver.nullspace();
     require(kernel.complete,"nullspace extraction incomplete");
@@ -59,10 +60,11 @@ void check_direct_square() {
         {{1,1},{2,2}}, {{0,1},{1,0}}, {{0,0},{0,0}},
         {{1,2,3},{2,4,6},{3,6,9}}
     };
-    for(const auto& dense:examples) for(std::size_t b:{1,2,8}) for(bool online:{false,true}) {
+    for(const auto& dense:examples) for(std::size_t b:{1,2,8}) for(bool online:{false,true}) for(int threads:{1,8}) {
         const auto n=dense.size();
         const auto exact=VectorSpace::sparse_rank<K>::compute(matrix(dense,n));
         Solver::options config{b,1,8,17};
+        config.threads=threads;
         config.incremental_recurrence=online;config.recurrence_check_interval=2;
         auto solver=Solver::from_square_operator(n,[&](auto in,auto out,std::size_t width){
             std::fill(out.begin(),out.end(),K{});
@@ -105,7 +107,7 @@ void check_early_stop() {
     ++cases;
 }
 int main() {
-    try {
+    {
         check_direct_square();
         check_early_stop();
         std::mt19937_64 rng(41);
@@ -169,7 +171,7 @@ int main() {
         auto rhs=std::make_unique<K[]>(2);rhs[1]=1;
         require(Solver(no).solve_MX_equals_y(rhs).empty(),"inconsistent system returned a solution");
         bool rejected=false;
-        try{Solver invalid(no,Solver::options{0,3,8,17});}catch(const std::invalid_argument&){rejected=true;}
+        rejected = test_support::fails([&] {Solver invalid(no,Solver::options{0,3,8,17});});
         require(rejected,"zero block size accepted");
         // Square non-symmetric operator: cached reconstruction must use A^T A,
         // not A A^T, even though the two dimensions are equal.
@@ -274,5 +276,5 @@ int main() {
         require(stack_kernel.complete && stack_kernel.basis.size()==1,"stacked nullspace");
         require(stack_kernel.basis[0][0]+stack_kernel.basis[0][1]==K{} && stack_kernel.basis[0][2]==K{},"stacked residual");
         std::cout<<"Block Wiedemann: "<<cases<<" rank, nullspace and verified-solution cases passed; byte CSC and stack passed\n";
-    } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
+    }
 }

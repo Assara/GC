@@ -1,4 +1,6 @@
 #pragma once
+#include "IO/Filesystem.hpp"
+#include "random_state.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -7,12 +9,11 @@
 #include <optional>
 #include <random>
 #include <span>
-#include <sstream>
 #include <cmath>
 #include <string_view>
 #include "reconstruction_state.hpp"
 #include "recurrence_sequence.hpp"
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <vector>
 #include "lil_matrix.hpp"
 #include "../timer_accum.hpp"
@@ -115,7 +116,7 @@ private:
         }
     };
 
-    static K nonzero(std::mt19937_64& rng) {
+    static K nonzero(random_state& rng) {
         K x;
         do { x=K::sample(rng); } while(x==K{});
         return x;
@@ -147,7 +148,7 @@ private:
                 for(std::size_t j=0;j<b;++j) out[i*b+j]*=left[i];
         }
     };
-    preconditioner precondition(std::mt19937_64& rng,bool swapped) const {
+    preconditioner precondition(random_state& rng,bool swapped) const {
         if(direct_square_) {
             // Left scaling preserves the right kernel. Apply it AFTER the supplied
             // composition has reduced its integer accumulators modulo p.
@@ -182,7 +183,7 @@ private:
         const auto limit=2*p.n+2;
         const auto interval=options_.recurrence_check_interval;
         const auto capacity=options_.sequence_capacity ? options_.sequence_capacity : std::min(limit,2*initial_training)+options_.holdout;
-        if(capacity<=options_.holdout)throw std::invalid_argument("sequence capacity must exceed holdout");
+        if(capacity<=options_.holdout)gc_io::fail("sequence capacity must exceed holdout");
         block_wiedemann_detail::packed_moments<K> moments(b,capacity);
         block_wiedemann_detail::minimal_generator_state<K> state(moments,b,options_.threads);
         Generator gen(b,capacity/2);
@@ -214,28 +215,28 @@ private:
             if(!checkpoint_path.empty() && std::chrono::duration<double>(
                 std::chrono::steady_clock::now()-last_checkpoint).count()>=options_.checkpoint_seconds)checkpoint(phase);
         };
-        if(allow_resume && options_.resume_checkpoint && !checkpoint_path.empty() && std::filesystem::exists(checkpoint_path)) {
-            if(checkpoint_path.empty())throw std::invalid_argument("resume requires checkpoint_path");
+        if(allow_resume && options_.resume_checkpoint && !checkpoint_path.empty() && gc_io::filesystem::exists(checkpoint_path)) {
+            if(checkpoint_path.empty())gc_io::fail("resume requires checkpoint_path");
             block_wiedemann_detail::checkpoint_input in(checkpoint_path);
             in.section("solver-state",[&]{
             in.expect(p.n);in.expect(p.other);in.expect(b);in.expect(options_.seed);
             in.expect(options_.holdout);in.expect(options_.incremental_recurrence);in.expect(transposed_moments);
             in.expect(p.direct);training=in.word();sequence_stats.sequences=in.word();
             sequence_stats.moments=in.word();sequence_stats.recurrence_updates=in.word();sequence_stats.validation_attempts=in.word();});
-            if(training>limit)throw std::runtime_error("checkpoint training target exceeds solver limit");
+            if(training>limit)gc_io::fail("checkpoint training target exceeds solver limit");
             next.resize(std::max(initial.size(),p.right.size()));
             const auto compare=[&](const char* role,std::span<const K> expected,std::size_t rows,std::size_t cols) {
                 auto buffer=std::span<K>(next.data(),expected.size());
                 in.template block<K>(role,buffer,rows,cols);
                 if(!std::equal(buffer.begin(),buffer.end(),expected.begin()))
-                    throw std::runtime_error("checkpoint does not match operator, seed or projections");
+                    gc_io::fail("checkpoint does not match operator, seed or projections");
             };
             compare("initial",initial,p.n,b);compare("projection",projection,p.n,b);
             compare("left-diagonal",p.left,p.left.size(),1);compare("right-diagonal",p.right,p.right.size(),1);
             in.template block<K>("current-krylov",current,p.n,b);
             moments.load(in);state.load(in);
             in.section("accepted-recurrence",[&]{
-                const auto saved=in.word();if(saved>1)throw std::runtime_error("invalid recurrence acceptance flag");
+                const auto saved=in.word();if(saved>1)gc_io::fail("invalid recurrence acceptance flag");
                 accepted=saved;if(accepted)gen.load(in);
             });in.finish();
             processed=state.processed_terms();next.resize(p.n*b);
@@ -255,7 +256,7 @@ private:
             while(moments.size()<training+options_.holdout) {
                 if(moments.size()==moments.capacity()) {
                     checkpoint("capacity");
-                    throw std::length_error("sequence capacity " + std::to_string(capacity)
+                    gc_io::fail("sequence capacity " + std::to_string(capacity)
                         + " exhausted; need at least " + std::to_string(training+options_.holdout)
                         + (checkpoint_path.empty()
                             ? "; set checkpoint_path to save progress before restarting"
@@ -342,7 +343,7 @@ private:
         if(!restored)fresh.emplace(p.n,count,degree);
         auto& state=restored ? *restored : *fresh;
         if(state.rows!=p.n || state.columns!=count || state.degree!=degree)
-            throw std::runtime_error("reconstruction state dimensions mismatch");
+            gc_io::fail("reconstruction state dimensions mismatch");
         auto& acc=state.accumulator;
         report(degree-state.remaining,degree);
         Block next(p.n*count),combination(b*count);
@@ -359,6 +360,9 @@ private:
                     for(std::size_t k=0;k<count;++k)
                         combination[i*count+k]+=gen.coefficient(j,d-1-power)[i]*weights[j*count+k];
             }
+            // Rows own disjoint accumulator entries; preserve each entry's
+            // summation order and finish all rows before checkpointing.
+#pragma omp parallel for schedule(static) num_threads(options_.threads) if(options_.threads>1)
             for(std::size_t r=0;r<p.n;++r)
                 for(std::size_t i=0;i<b;++i)
                     for(std::size_t k=0;k<count;++k)
@@ -395,14 +399,14 @@ public:
         if(!config.block_size || !config.trials || !config.holdout || !config.recurrence_check_interval || config.threads<1
             || !std::isfinite(config.checkpoint_seconds) || config.checkpoint_seconds<0
             || !std::isfinite(config.reconstruction_checkpoint_seconds) || config.reconstruction_checkpoint_seconds<0)
-            throw std::invalid_argument("block size, trials, holdout and threads must be positive");
+            gc_io::fail("block size, trials, holdout and threads must be positive");
         static_assert(K::characteristic()!=0,"Wiedemann requires a finite field");
     }
     // Direct rank/nullspace mode for a supplied square operator. No extra Gram
     // product. The rank estimate assumes generic left diagonal scaling makes
     // zero semisimple (as for diagonally symmetrizable graph Laplacians).
     static block_wiedemann_solver from_square_operator(std::size_t n,Apply apply,options config={}) {
-        if(!apply)throw std::invalid_argument("missing square operator");
+        if(!apply)gc_io::fail("missing square operator");
         block_wiedemann_solver solver(n,n,std::move(apply),{},config);
         solver.direct_square_=true;
         return solver;
@@ -458,7 +462,7 @@ public:
     rank_result rank() const {
         std::optional<kernel_start> cached;
         if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
-            && std::filesystem::exists(options_.checkpoint_path.string()+".rank"))
+            && gc_io::filesystem::exists(options_.checkpoint_path.string()+".rank"))
             return load_rank(cached);
         return compute_rank(options_.checkpoint_path.empty() ? nullptr : &cached);
     }
@@ -493,13 +497,13 @@ private:
             in.expect(options_.recurrence_check_interval);
             result.rank=in.word();result.nullity=in.word();degree=in.word();
             if(!b || result.rank>std::min(rows_,cols_) || result.nullity!=cols_-result.rank || degree>cols_+1)
-                throw std::runtime_error("invalid rank handoff dimensions");
+                gc_io::fail("invalid rank handoff dimensions");
             result.trial_ranks.resize(options_.trials);
             in.integers<std::size_t>("trial-ranks",result.trial_ranks);
             if(*std::max_element(result.trial_ranks.begin(),result.trial_ranks.end())!=result.rank)
-                throw std::runtime_error("invalid rank handoff trials");
+                gc_io::fail("invalid rank handoff trials");
         });
-        std::mt19937_64 rng(options_.seed);auto p=precondition(rng,true);
+        random_state rng(options_.seed);auto p=precondition(rng,true);
         in.template block<K>("left-diagonal",p.left,p.left.size(),1);
         in.template block<K>("right-diagonal",p.right,p.right.size(),1);
         Block v(cols_*b),initial(cols_*b),projection(cols_*b);
@@ -508,9 +512,9 @@ private:
         in.template block<K>("projection",projection,cols_,b);
         Generator gen(b,degree);gen.load(in);in.finish();
         std::size_t rank=0;for(std::size_t r=0;r<b;++r)rank+=gen.degree(r);
-        if(rank!=result.rank)throw std::runtime_error("rank handoff recurrence degree mismatch");
+        if(rank!=result.rank)gc_io::fail("rank handoff recurrence degree mismatch");
         Block check(cols_*b);p.apply(v,check,b);
-        if(check!=initial)throw std::runtime_error("rank handoff operator mismatch");
+        if(check!=initial)gc_io::fail("rank handoff operator mismatch");
         cached.emplace(kernel_start{std::move(p),std::move(v),std::move(gen),std::move(initial),std::move(projection)});
         if(options_.log)*options_.log << "rank handoff loaded rank=" << result.rank << " nullity=" << result.nullity << std::endl;
         return result;
@@ -519,7 +523,7 @@ private:
         rank_result result;
         result.nullity=cols_;
         if(!rows_ || !cols_) {result.probabilistic=false;return result;}
-        std::mt19937_64 rng(options_.seed);
+        random_state rng(options_.seed);
         for(std::size_t trial=0;trial<options_.trials;++trial) {
             if(options_.log)*options_.log << "rank trial " << trial+1 << "/" << options_.trials
                 << " rows=" << rows_ << " columns=" << cols_ << std::endl;
@@ -535,9 +539,9 @@ private:
             // preconditioned operator has rank equal to its nonzero McMillan degree.
             p.apply(v,initial,b);
             auto gen=sequence_generator(p,initial,u,b,cached!=nullptr,true,trial ? ".trial-"+std::to_string(trial+1) : "");
-            if(!gen)throw std::runtime_error("block recurrence failed held-out validation; retry with another seed");
+            if(!gen)gc_io::fail("block recurrence failed held-out validation; retry with another seed");
             std::size_t rank=0;for(std::size_t row=0;row<gen->size();++row)rank+=gen->degree(row);
-            if(rank>p.n)throw std::runtime_error("invalid block generator degree");
+            if(rank>p.n)gc_io::fail("invalid block generator degree");
             if(options_.log)*options_.log << "trial rank=" << rank << " nullity=" << cols_-rank << std::endl;
             result.trial_ranks.push_back(rank);
             if(cached && (!*cached || rank>result.rank))
@@ -558,14 +562,14 @@ public:
         const auto reconstruction_path=options_.checkpoint_path.string()+".reconstruction";
         const auto b=std::min(options_.block_size,cols_);
         std::vector<std::size_t> pivots;
-        std::mt19937_64 rng(options_.seed);
+        random_state rng(options_.seed);
         std::size_t first_attempt=0;
         std::optional<preconditioner> restored_p;
         Block restored_v,restored_initial,restored_weights;
         std::optional<Generator> restored_gen;
         std::optional<Reconstruction> restored_state;
         if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
-            && std::filesystem::exists(reconstruction_path)) {
+            && gc_io::filesystem::exists(reconstruction_path)) {
             block_wiedemann_detail::checkpoint_input in(reconstruction_path);
             std::size_t basis_size=0,degree=0,count=0;
             in.section("nullspace-reconstruction",[&] {
@@ -578,19 +582,18 @@ public:
                 if(result.rank_estimate.rank>cols_ || result.rank_estimate.nullity!=cols_-result.rank_estimate.rank
                     || basis_size>=result.rank_estimate.nullity || !count || count!=std::min(b,result.rank_estimate.nullity-basis_size)
                     || degree>cols_ || first_attempt>=(result.rank_estimate.nullity+b-1)/b+options_.trials)
-                    throw std::runtime_error("invalid nullspace reconstruction metadata");
+                    gc_io::fail("invalid nullspace reconstruction metadata");
                 const auto trials=in.word();
-                if(trials!=options_.trials)throw std::runtime_error("invalid saved rank trials");
+                if(trials!=options_.trials)gc_io::fail("invalid saved rank trials");
                 result.rank_estimate.trial_ranks.resize(trials);
                 in.integers<std::size_t>("trial-ranks",result.rank_estimate.trial_ranks);
                 const auto size=in.word();
-                if(size>100000)throw std::runtime_error("invalid random state length");
+                if(size>100000)gc_io::fail("invalid random state length");
                 std::string random_state(size,' ');in.bytes(random_state.data(),size);
-                std::istringstream stream(random_state);
-                if(!(stream>>rng))throw std::runtime_error("invalid random generator state");
+                if(!rng.load(random_state))gc_io::fail("invalid random generator state");
             });
             pivots.resize(basis_size);in.integers<std::size_t>("basis-pivots",pivots);
-            for(auto pivot:pivots)if(pivot>=cols_)throw std::runtime_error("invalid saved pivot");
+            for(auto pivot:pivots)if(pivot>=cols_)gc_io::fail("invalid saved pivot");
             result.basis.resize(basis_size);
             for(auto& vector:result.basis) {
                 vector.resize(cols_);in.template block<K>("verified-basis-vector",vector,cols_,1);
@@ -607,10 +610,10 @@ public:
             restored_gen.emplace(b,degree);restored_gen->load(in);
             restored_state.emplace(cols_,count,degree);restored_state->load(in);in.finish();
             Block check(cols_*b);p.apply(restored_v,check,b);
-            if(check!=restored_initial)throw std::runtime_error("reconstruction checkpoint operator mismatch");
+            if(check!=restored_initial)gc_io::fail("reconstruction checkpoint operator mismatch");
             if(options_.log)*options_.log << "reconstruction resumed remaining=" << restored_state->remaining << std::endl;
         } else if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
-            && std::filesystem::exists(options_.checkpoint_path.string()+".rank"))
+            && gc_io::filesystem::exists(options_.checkpoint_path.string()+".rank"))
             result.rank_estimate=load_rank(cached);
         else result.rank_estimate=compute_rank(&cached);
         const auto target=result.rank_estimate.nullity;
@@ -665,7 +668,7 @@ public:
             for(std::size_t i=0;i<b;++i)
                 for(std::size_t j=0;j<count;++j)selected[i*count+j]=weights[i*b+j];
             if(restored_state && selected!=restored_weights)
-                throw std::runtime_error("reconstruction weights mismatch");
+                gc_io::fail("reconstruction weights mismatch");
             const auto save_reconstruction=[&](const Reconstruction& state) {
                 if(options_.checkpoint_path.empty())return;
                 block_wiedemann_detail::checkpoint_output out(reconstruction_path);
@@ -677,7 +680,7 @@ public:
                     out.word(result.basis.size());out.word(state.degree);out.word(count);
                     out.word(result.rank_estimate.trial_ranks.size());
                     out.integers<std::size_t>("trial-ranks",result.rank_estimate.trial_ranks);
-                    std::ostringstream stream;stream<<rng;const auto random_state=stream.str();
+                    const auto random_state=rng.save();
                     out.word(random_state.size());out.bytes(random_state.data(),random_state.size());
                 });
                 out.integers<std::size_t>("basis-pivots",pivots);
@@ -728,12 +731,12 @@ public:
     // Returns only solutions verified against the ORIGINAL rectangular matrix.
     // No solution found is inconclusive, not a proof of inconsistency.
     std::vector<DomainVec> solve_MX_equals_y(const ImageVec& rhs) const {
-        if(direct_square_)throw std::logic_error("direct square mode supports rank and nullspace only");
+        if(direct_square_)gc_io::fail("direct square mode supports rank and nullspace only");
         std::vector<DomainVec> solutions;
         bool zero=true;for(std::size_t i=0;i<rows_;++i)zero &= rhs[i]==K{};
         if(zero) {solutions.push_back(std::make_unique<K[]>(cols_));return solutions;}
         if(!cols_)return solutions;
-        std::mt19937_64 rng(options_.seed);
+        random_state rng(options_.seed);
         for(std::size_t trial=0;trial<options_.trials;++trial) {
             if(options_.log)*options_.log << "solve trial " << trial+1 << "/" << options_.trials << std::endl;
             auto p=precondition(rng,false);

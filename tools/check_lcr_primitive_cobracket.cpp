@@ -1,5 +1,5 @@
 #include <iostream>
-#include <map>
+#include "LinearProbeTable.hpp"
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -156,7 +156,7 @@ int main() {
 
 	const auto cobracket = cobracket_of_gc(primitive);
 
-	std::map<std::pair<int, int>, std::size_t> split_shape_counts;
+	linear_probe_table<std::pair<int, int>, std::size_t> split_shape_counts;
 	for (const auto& be : cobracket) {
 		const auto& wedge = be.getValue();
 		split_shape_counts[{wedge.factor_half_edge_count(0), wedge.factor_half_edge_count(1)}]++;

@@ -8,7 +8,7 @@
 #include <numeric>
 #include <cstring>
 #include <span>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -87,11 +87,11 @@ namespace combutils {
 		std::span<const Int> group_sizes
 	) {
 		if (counts.size() != group_sizes.size()) {
-			throw std::invalid_argument("grouped bipartition size mismatch");
+			gc_io::fail("grouped bipartition size mismatch");
 		}
 		for (std::size_t i = 0; i < counts.size(); ++i) {
 			if (counts[i] > group_sizes[i]) {
-				throw std::invalid_argument("grouped bipartition count exceeds group size");
+				gc_io::fail("grouped bipartition count exceeds group size");
 			}
 			const Int complement = static_cast<Int>(group_sizes[i] - counts[i]);
 			if (counts[i] < complement) {

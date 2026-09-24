@@ -1,7 +1,6 @@
 #include <bit>
 #include <cstddef>
 #include <iostream>
-#include <stdexcept>
 #include <unordered_set>
 
 #include "LinearProbeSet.hpp"

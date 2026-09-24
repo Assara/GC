@@ -1,9 +1,10 @@
+#include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <tuple>
 #include <vector>
@@ -38,7 +39,7 @@ std::vector<bool> parse_sequence(const std::string& text) {
 			case '-':
 				break;
 			default:
-				throw std::runtime_error("sequence may only use 0/1 or L/R");
+				gc_io::fail("sequence may only use 0/1 or L/R");
 		}
 	}
 	return sequence;
@@ -53,15 +54,15 @@ void write_tikz_picture(
 	constexpr int n_vertices = std::tuple_size_v<decltype(graph.valence_array())>;
 	constexpr int n_edges = GraphType::N_EDGES_;
 
-	std::ofstream out(output_path);
-	out << std::fixed << std::setprecision(3);
-	out << "\\begin{tikzpicture}[x=0.8cm,y=0.8cm,baseline=(current bounding box.center)]\n";
-	out << "  \\tikzset{graphvertex/.style={circle,fill=black,draw=black,inner sep=0pt,minimum size=2.2pt}}\n";
-	out << "  \\tikzset{graphedge/.style={draw=black,line width=0.4pt}}\n";
-	out << "  \\tikzset{edgelabel/.style={font=\\scriptsize,inner sep=1pt,fill=white,text=black}}\n";
+	gc_io::output out(output_path);
+	out.fixed_precision(3);
+	out.append("\\begin{tikzpicture}[x=0.8cm,y=0.8cm,baseline=(current bounding box.center)]\n");
+	out.append("  \\tikzset{graphvertex/.style={circle,fill=black,draw=black,inner sep=0pt,minimum size=2.2pt}}\n");
+	out.append("  \\tikzset{graphedge/.style={draw=black,line width=0.4pt}}\n");
+	out.append("  \\tikzset{edgelabel/.style={font=\\scriptsize,inner sep=1pt,fill=white,text=black}}\n");
 
 	for (int v = 0; v < n_vertices; ++v) {
-		out << "  \\node[graphvertex] (v" << v << ") at (" << positions[v].x << "," << positions[v].y << ") {};\n";
+		out.append("  \\node[graphvertex] (v", v, ") at (", positions[v].x, ",", positions[v].y, ") {};\n");
 	}
 
 	for (int e = 0; e < n_edges; ++e) {
@@ -86,17 +87,17 @@ void write_tikz_picture(
 			const double ctrl_y = std::min(yu, yv) - 2.0;
 			const double c1x = xu + 1.8;
 			const double c2x = xv - 1.8;
-			out << "  \\draw[graphedge] (v" << static_cast<int>(u) << ") .. controls (" << c1x << "," << ctrl_y << ") and (" << c2x << "," << ctrl_y << ") .. (v" << static_cast<int>(v) << ");\n";
-			out << "  \\node[edgelabel] at (" << mx << "," << (ctrl_y + 0.25) << ") {" << e << "};\n";
+			out.append("  \\draw[graphedge] (v", static_cast<int>(u), ") .. controls (", c1x, ",", ctrl_y, ") and (", c2x, ",", ctrl_y, ") .. (v", static_cast<int>(v), ");\n");
+			out.append("  \\node[edgelabel] at (", mx, ",", (ctrl_y + 0.25), ") {", e, "};\n");
 		} else {
 			const double ox = 0.16 * nx;
 			const double oy = 0.16 * ny;
-			out << "  \\draw[graphedge] (v" << static_cast<int>(u) << ") -- (v" << static_cast<int>(v) << ");\n";
-			out << "  \\node[edgelabel] at (" << (mx + ox) << "," << (my + oy) << ") {" << e << "};\n";
+			out.append("  \\draw[graphedge] (v", static_cast<int>(u), ") -- (v", static_cast<int>(v), ");\n");
+			out.append("  \\node[edgelabel] at (", (mx + ox), ",", (my + oy), ") {", e, "};\n");
 		}
 	}
 
-	out << "\\end{tikzpicture}\n";
+	out.append("\\end{tikzpicture}\n");
 }
 
 std::vector<Point> build_positions(const std::vector<bool>& sequence, bool include_extra_center, int total_vertices) {
@@ -156,7 +157,7 @@ std::vector<Point> build_positions(const std::vector<bool>& sequence, bool inclu
 		const double dy = b.y - a.y;
 		const double chord = std::sqrt(dx * dx + dy * dy);
 		if (chord == 0.0) {
-			throw std::runtime_error("arc endpoints coincide in placement algorithm");
+			gc_io::fail("arc endpoints coincide in placement algorithm");
 		}
 		const double ux = dx / chord;
 		const double uy = dy / chord;
@@ -203,7 +204,7 @@ int dispatch_render(
 		write_tikz_picture(tikz_path, graph, build_positions(sequence, true, n_vertices));
 		return 0;
 	}
-	throw std::runtime_error("family must be V or U");
+	gc_io::fail("family must be V or U");
 }
 
 int render_for_n(
@@ -228,7 +229,7 @@ int render_for_n(
 		case 27: return dispatch_render<27>(family, sequence, output_path, graph_name);
 		case 29: return dispatch_render<29>(family, sequence, output_path, graph_name);
 		default:
-			throw std::runtime_error("unsupported N for renderer");
+			gc_io::fail("unsupported N for renderer");
 	}
 }
 
@@ -240,17 +241,14 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 
-	try {
+	{
 		const std::string family = argv[1];
-		const int n = std::stoi(argv[2]);
+		const int n = gc_io::number<int>(argv[2]);
 		const auto sequence = parse_sequence(argv[3]);
 		const std::filesystem::path output_path = argv[4];
 		const std::string graph_name = argc == 6 ? argv[5] : (family + std::to_string(n));
 
-		std::filesystem::create_directories(output_path.parent_path());
+		gc_io::filesystem::create_directories(output_path.parent_path());
 		return render_for_n(n, family, sequence, output_path, graph_name);
-	} catch (const std::exception& ex) {
-		std::cerr << "render_vu_graph: " << ex.what() << '\n';
-		return 1;
 	}
 }

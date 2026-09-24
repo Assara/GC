@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/Error.hpp"
 #include <type_traits>
 #include "NaturalAdjoint.hpp"
 
@@ -50,7 +51,7 @@ class NaturalComposition {
             path_bound_=std::max(path_bound_,w);
         }
         if(path_bound_>limit)
-            throw std::overflow_error(sizeof(Accumulator)==4
+            gc_io::fail(sizeof(Accumulator)==4
                 ? "natural composition exceeds int32 certificate; use GraphAccumulator=int64_t"
                 : "natural composition exceeds int64 certificate; intermediate reductions required");
     }
@@ -79,14 +80,14 @@ public:
         const NaturalAdjoints& adjoints, std::size_t block_size=8, int threads=8)
         : down_(down),up_(up),split_down_(adjoints.down),split_up_(adjoints.up),
           block_size_(block_size),threads_(threads) {
-        if(!block_size || threads<1) throw std::invalid_argument("invalid block size or threads");
+        if(!block_size || threads<1) gc_io::fail("invalid block size or threads");
         if(down.columns()!=up.rows || split_down_.rows!=down.columns() ||
             split_down_.columns()!=down.rows || split_up_.rows!=up.columns() ||
-            split_up_.columns()!=up.rows) throw std::invalid_argument("natural composition dimensions mismatch");
+            split_up_.columns()!=up.rows) gc_io::fail("natural composition dimensions mismatch");
         certify();
         const auto max_rows=std::max({std::size_t(down.rows),up.columns(),down.columns()});
         if(max_rows>std::numeric_limits<std::size_t>::max()/block_size)
-            throw std::length_error("natural composition workspace size overflow");
+            gc_io::fail("natural composition workspace size overflow");
         scratch_=VectorSpace::OwnedArray<Accumulator>(std::max(std::size_t(down.rows),up.columns())*block_size);
         result_=VectorSpace::OwnedArray<Accumulator>(down.columns()*block_size);
     }
@@ -98,7 +99,7 @@ public:
     // Narrow reconstruction blocks reuse the same allocation as Krylov blocks.
     void apply(std::span<const K> input, std::span<K> output, std::size_t b) {
         if(!b || b>block_size_ || input.size()!=down_.columns()*b || output.size()!=input.size())
-            throw std::invalid_argument("natural composition input/output size mismatch");
+            gc_io::fail("natural composition input/output size mismatch");
         gather(split_down_,input.data(),scratch_.data(),false,b);
         gather(down_,scratch_.data(),result_.data(),false,b);
         gather(up_,input.data(),scratch_.data(),false,b);

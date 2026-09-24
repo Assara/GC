@@ -1,12 +1,12 @@
 # Run from the repository root: make -f GraphGeneration/Makefile.pipeline test
 CXX ?= g++
-PIPELINE_FLAGS ?= -std=c++23 -O1 -I. -IVectorSpace
+PIPELINE_FLAGS ?= -std=c++23 -fno-exceptions -O1 -I. -IVectorSpace
 .DEFAULT_GOAL := all
 
 TRIANGLE_MAX_LOOP ?= 6
 TRIANGLE_OUTPUT ?= output/triangle_seeds_L$(TRIANGLE_MAX_LOOP)
 TRIANGLE_BINARY := build/triangle_seeds_unrestricted_L$(TRIANGLE_MAX_LOOP)
-GRAPH_HEADERS := graph.hpp GraphStandardizer.hpp GraphIsomorphism.hpp CombinatorialUtils.hpp permutation.hpp types.hpp graph_hash.hpp LinearProbeSet.hpp
+GRAPH_HEADERS := $(wildcard IO/*.hpp) LinearProbeTable.hpp  graph.hpp GraphStandardizer.hpp GraphIsomorphism.hpp CombinatorialUtils.hpp permutation.hpp types.hpp graph_hash.hpp LinearProbeSet.hpp
 TRIANGLE_HEADERS := GraphGeneration/UnrestrictedTriangleSeedGenerator.hpp GraphGeneration/TriangleGraphEntry.hpp GraphGeneration/TriangleCompletionBudget.hpp GraphGeneration/TriangleSeedKeyStandardizer.hpp GraphGeneration/ValenceGraphStandardizer.hpp $(GRAPH_HEADERS)
 
 .PHONY: all triangle-seeds unrestricted-triangle-seeds run-triangle-seeds test
@@ -42,7 +42,7 @@ triangle-splits: $(TRIANGLE_SPLIT_BINARY)
 run-triangle-splits: triangle-splits
 	./$(TRIANGLE_SPLIT_BINARY) "$(TRIANGLE_SEED_DIR)" "$(TRIANGLE_SPLIT_OUTPUT)"
 
-TRIANGLE_SPLIT_HEADERS := GraphGeneration/TriangleSplitCommon.hpp GraphGeneration/ValenceGraphStandardizer.hpp GraphGeneration/SplitReservation.hpp GraphGeneration/SplitStageEstimate.hpp GraphGeneration/SplitReductionRule.hpp LinearProbeSet.hpp graph_hash.hpp GraphGeneration/CutVertexSplitRule.hpp graph.hpp GraphStandardizer.hpp GraphIsomorphism.hpp CombinatorialUtils.hpp permutation.hpp types.hpp
+TRIANGLE_SPLIT_HEADERS := $(wildcard IO/*.hpp) LinearProbeTable.hpp GraphGeneration/TriangleSplitCommon.hpp GraphGeneration/ValenceGraphStandardizer.hpp GraphGeneration/SplitReservation.hpp GraphGeneration/SplitStageEstimate.hpp GraphGeneration/SplitReductionRule.hpp LinearProbeSet.hpp graph_hash.hpp GraphGeneration/CutVertexSplitRule.hpp graph.hpp GraphStandardizer.hpp GraphIsomorphism.hpp CombinatorialUtils.hpp permutation.hpp types.hpp
 
 $(TRIANGLE_PARALLEL_SPLIT_BINARY): tools/split_triangle_seeds.cpp $(TRIANGLE_SPLIT_HEADERS)
 	@mkdir -p build
@@ -77,7 +77,7 @@ build/split_reduction_rule_test: tools/split_reduction_rule_test.cpp $(TRIANGLE_
 test-split-reservation: build/split_reservation_test
 	./build/split_reservation_test
 
-build/split_reservation_test: tools/split_reservation_test.cpp GraphGeneration/SplitReservation.hpp LinearProbeSet.hpp
+build/split_reservation_test: tools/split_reservation_test.cpp GraphGeneration/SplitReservation.hpp LinearProbeSet.hpp $(wildcard IO/*.hpp)
 	@mkdir -p build
 	$(CXX) $(PIPELINE_FLAGS) $< -o $@
 
@@ -103,3 +103,13 @@ build/linear_probe_set_test: tools/linear_probe_set_test.cpp $(GRAPH_HEADERS)
 	$(CXX) $(PIPELINE_FLAGS) $< -o $@
 
 test: test-cut-vertex-splits test-split-reduction test-split-reservation test-linear-probe-set
+
+.PHONY: test-io
+test-io: build/io_test
+	./build/io_test
+
+build/io_test: tests/io_test.cpp $(wildcard IO/*.hpp) LinearProbeSet.hpp LinearProbeTable.hpp VectorSpace/random_state.hpp tests/ProcessChecks.hpp
+	@mkdir -p build
+	$(CXX) $(PIPELINE_FLAGS) -UNDEBUG $< -o $@
+
+test: test-io

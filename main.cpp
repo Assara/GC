@@ -1,5 +1,6 @@
+#include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include "graph.hpp"
 #include "GC.hpp"
@@ -23,26 +24,26 @@ int main() {
     gamma.standardize_all();
     gamma.sort_elements();
 
-    std::filesystem::create_directories("/home/assar/Projects/GC/output/classes");
-    std::ofstream out(kOutputPath, std::ios::trunc);
+    gc_io::filesystem::create_directories("/home/assar/Projects/GC/output/classes");
+    gc_io::output out(kOutputPath);
     if (!out) {
         std::cerr << "failed to open output file: " << kOutputPath << std::endl;
         return 1;
     }
 
-    out << "graph_size: (20,38)\n";
-    out << "field_type: " << fieldType::name() << "\n";
-    out << "number_of_graphs: " << gamma.size() << "\n";
+    out.append("graph_size: (20,38)\n");
+    out.append("field_type: ", fieldType::name(), "\n");
+    out.append("number_of_graphs: ", gamma.size(), "\n");
     for (const auto& be : gamma.data()) {
-        out << be.getCoefficient() << "; ";
+        out.append(be.getCoefficient(), "; ");
         for (Int e = 0; e < WheelGC::GraphType::N_EDGES_; ++e) {
             auto edge = be.getValue().getEdge(e);
-            out << "(" << +edge.first << "," << +edge.second << ")";
+            out.append("(", +edge.first, ",", +edge.second, ")");
             if (e + 1 < WheelGC::GraphType::N_EDGES_) {
-                out << ", ";
+                out.append(", ");
             }
         }
-        out << "\n";
+        out.append("\n");
     }
     out.close();
 

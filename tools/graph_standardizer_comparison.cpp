@@ -1,11 +1,11 @@
+#include "IO/File.hpp"
 #include <chrono>
 #include <array>
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
 #include <numeric>
 #include <optional>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -149,7 +149,7 @@ std::string split_contract_cache_path(int rounds) {
 
 template <typename GraphType>
 bool load_graph_workload_cache(const std::string& path, std::vector<GraphType>& graphs) {
-	std::ifstream in(path, std::ios::binary);
+	gc_io::input in(path);
 	if (!in) {
 		return false;
 	}
@@ -164,7 +164,7 @@ bool load_graph_workload_cache(const std::string& path, std::vector<GraphType>& 
 	for (auto& graph : graphs) {
 		in.read(
 			reinterpret_cast<char*>(graph.half_edges.data()),
-			static_cast<std::streamsize>(graph.half_edges.size() * sizeof(Int))
+			static_cast<std::size_t>(graph.half_edges.size() * sizeof(Int))
 		);
 		if (!in) {
 			graphs.clear();
@@ -177,7 +177,7 @@ bool load_graph_workload_cache(const std::string& path, std::vector<GraphType>& 
 
 template <typename GraphType>
 void save_graph_workload_cache(const std::string& path, const std::vector<GraphType>& graphs) {
-	std::ofstream out(path, std::ios::binary);
+	gc_io::output out(path);
 	if (!out) {
 		return;
 	}
@@ -187,7 +187,7 @@ void save_graph_workload_cache(const std::string& path, const std::vector<GraphT
 	for (const auto& graph : graphs) {
 		out.write(
 			reinterpret_cast<const char*>(graph.half_edges.data()),
-			static_cast<std::streamsize>(graph.half_edges.size() * sizeof(Int))
+			static_cast<std::size_t>(graph.half_edges.size() * sizeof(Int))
 		);
 	}
 }
@@ -221,7 +221,7 @@ WorkloadKind parse_workload_kind(const std::string& value) {
 	if (value == "maximal-v" || value == "maximal_v" || value == "vmax" || value == "v") {
 		return WorkloadKind::MaximalV;
 	}
-	throw std::invalid_argument("unknown workload kind: " + value);
+	gc_io::fail("unknown workload kind: " + value);
 }
 
 template <typename Fn>
@@ -615,17 +615,13 @@ void print_usage(const char* argv0) {
 } // namespace
 
 int main(int argc, char** argv) {
-	const int wheel_n = argc >= 2 ? std::stoi(argv[1]) : 11;
-	const int expansion_rounds = argc >= 3 ? std::stoi(argv[2]) : 2;
-	const int repeat = argc >= 4 ? std::stoi(argv[3]) : 1;
-	const int iterations = argc >= 5 ? std::stoi(argv[4]) : 3;
+	const int wheel_n = argc >= 2 ? gc_io::number<int>(argv[1]) : 11;
+	const int expansion_rounds = argc >= 3 ? gc_io::number<int>(argv[2]) : 2;
+	const int repeat = argc >= 4 ? gc_io::number<int>(argv[3]) : 1;
+	const int iterations = argc >= 5 ? gc_io::number<int>(argv[4]) : 3;
 	WorkloadKind workload_kind = WorkloadKind::SplitContract;
-	try {
+	{
 		workload_kind = argc >= 6 ? parse_workload_kind(argv[5]) : WorkloadKind::SplitContract;
-	} catch (const std::invalid_argument& error) {
-		std::cerr << error.what() << '\n';
-		print_usage(argv[0]);
-		return EXIT_FAILURE;
 	}
 
 	if (expansion_rounds < 0 || repeat <= 0 || iterations <= 0) {

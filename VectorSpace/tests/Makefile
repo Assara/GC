@@ -3,7 +3,7 @@
 # No src/, no library.
 
 CXX ?= g++
-STD ?= -std=c++23
+STD ?= -std=c++23 -fno-exceptions
 
 THIS_MAKEFILE := $(lastword $(MAKEFILE_LIST))
 THIS_DIR      := $(strip $(abspath $(dir $(THIS_MAKEFILE))))
@@ -26,7 +26,7 @@ BIN_DIR := $(THIS_DIR)/bin
 
 TEST_SRCS := $(wildcard $(THIS_DIR)/test_*.cpp)
 TEST_BINS := $(patsubst $(THIS_DIR)/%.cpp,$(BIN_DIR)/%,$(TEST_SRCS))
-HEADER_DEPS := $(wildcard $(VSPACE_ROOT)/*.hpp) $(wildcard $(REPO_ROOT)/*.hpp)
+HEADER_DEPS := $(wildcard $(REPO_ROOT)/IO/*.hpp) $(REPO_ROOT)/tests/ProcessChecks.hpp  $(wildcard $(VSPACE_ROOT)/*.hpp) $(wildcard $(REPO_ROOT)/*.hpp)
 
 .PHONY: all run clean rebuild info asan ubsan
 

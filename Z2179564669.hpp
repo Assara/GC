@@ -1,10 +1,10 @@
 #pragma once
+#include "IO/File.hpp"
 #include <concepts>
 #include <cstdint>
-#include <istream>
 #include <ostream>
 #include <random>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <type_traits>
 
@@ -50,7 +50,8 @@ public:
 		return static_cast<std::uint32_t>(sizeof(serialized_value_type));
 	}
 	static std::string name() { return "Z2179564669"; }
-	static Z2179564669 sample(std::mt19937_64& rng) {
+	template<class Random>
+	static Z2179564669 sample(Random& rng) {
 		std::uniform_int_distribution<std::uint64_t> dist(0, characteristic() - 1);
 		return Z2179564669{dist(rng)};
 	}
@@ -128,7 +129,7 @@ public:
 
 	Z2179564669 operator/(const Z2179564669& o) const {
 		if (o.v_ == 0) {
-			throw std::domain_error("division by zero");
+			gc_io::fail("division by zero");
 		}
 		return *this * o.inv();
 	}
@@ -139,25 +140,25 @@ public:
 
 	Z2179564669 inv() const {
 		if (v_ == 0) {
-			throw std::domain_error("division by zero");
+			gc_io::fail("division by zero");
 		}
 		return pow_mod(*this, static_cast<std::uint64_t>(MOD) - 2u);
 	}
 
-	static void write_serialized_value(std::ostream& out, const serialized_value_type& value) {
+	static void write_serialized_value(gc_io::output& out, const serialized_value_type& value) {
 		out.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 
-	static bool read_serialized_value(std::istream& in, serialized_value_type& value) {
+	static bool read_serialized_value(gc_io::input& in, serialized_value_type& value) {
 		in.read(reinterpret_cast<char*>(&value), sizeof(value));
 		return static_cast<bool>(in);
 	}
 
-	static void write_value(std::ostream& out, const Z2179564669& value) {
+	static void write_value(gc_io::output& out, const Z2179564669& value) {
 		write_serialized_value(out, value.value());
 	}
 
-	static bool read_value(std::istream& in, Z2179564669& value) {
+	static bool read_value(gc_io::input& in, Z2179564669& value) {
 		serialized_value_type storage{};
 		if (!read_serialized_value(in, storage)) {
 			return false;
@@ -175,12 +176,4 @@ public:
 
 inline std::ostream& operator<<(std::ostream& os, const Z2179564669& a) {
 	return os << a.value();
-}
-
-inline std::istream& operator>>(std::istream& is, Z2179564669& a) {
-	long long x;
-	if (is >> x) {
-		a = Z2179564669{x};
-	}
-	return is;
 }

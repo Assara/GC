@@ -1,4 +1,6 @@
 build/
+VectorSpace/tests/bin/
+__pycache__/
 
 gc
 gc_contraction_playground

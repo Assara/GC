@@ -1,23 +1,21 @@
 #pragma once
+#include "IO/File.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <chrono>
-#include <filesystem>
-#include <fstream>
+#include "IO/Directory.hpp"
 #include <iostream>
-#include <map>
+#include "LinearProbeTable.hpp"
 #include <memory>
 #include <optional>
-#include <sstream>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <vector>
 
 #ifdef GC_TRIANGLE_PARALLEL_SPLITS
 #include <atomic>
-#include <exception>
 #include <omp.h>
 #include <mutex>
 #endif
@@ -45,40 +43,40 @@ constexpr int first_vertices = [] {
 }();
 static_assert(loop_number >= 3 && max_vertices <= 62);
 
-inline std::filesystem::path triangle_seed_path(const std::filesystem::path& input, int vertices) {
-    return input / ("seeds_L" + std::to_string(loop_number)
-        + "_V" + std::to_string(vertices) + ".g6");
+inline std::string triangle_seed_path(const std::string& input, int vertices) {
+    return gc_io::join(input, ("seeds_L" + std::to_string(loop_number)
+        + "_V" + std::to_string(vertices) + ".g6"));
 }
 
-inline std::map<int, std::size_t> read_triangle_seed_counts(const std::filesystem::path& input) {
-    std::map<int, std::size_t> counts;
-    std::ifstream manifest(input / "counts.tsv");
+inline linear_probe_table<int, std::size_t> read_triangle_seed_counts(const std::string& input) {
+    linear_probe_table<int, std::size_t> counts;
+    gc_io::input manifest(gc_io::join(input, "counts.tsv"));
     std::string line;
-    if (!std::getline(manifest, line)
+    if (!gc_io::getline(manifest, line)
         || (line != "loop\tvertices\tedges\tcandidates\ttriangle_graphs\tseed_graphs\tseconds"
             && line != "loop\tvertices\tedges\tcandidates\ttriangle_graphs\tmin_degree_3\tseconds"))
-        throw std::runtime_error("expected triangle seed generator counts.tsv");
-    while (std::getline(manifest, line)) {
+        gc_io::fail("expected triangle seed generator counts.tsv");
+    while (gc_io::getline(manifest, line)) {
         int loop, vertices, edges;
         std::size_t candidates, total, seeds;
         double seconds;
-        std::istringstream row(line);
-        if (!(row >> loop >> vertices >> edges >> candidates >> total >> seeds >> seconds))
-            throw std::runtime_error("invalid triangle seed count row");
+        gc_io::tokens row(line);
+        if (!row.read(loop, vertices, edges, candidates, total, seeds, seconds))
+            gc_io::fail("invalid triangle seed count row");
         if (loop == loop_number && vertices >= first_vertices && vertices <= max_vertices) {
             if (edges != vertices - 1 + loop || seeds > total
                 || !counts.emplace(vertices, seeds).second)
-                throw std::runtime_error("inconsistent triangle seed counts");
+                gc_io::fail("inconsistent triangle seed counts");
         }
     }
-    if (!manifest.eof()) throw std::runtime_error("failed reading seed counts");
+    if (!manifest.eof()) gc_io::fail("failed reading seed counts");
     // The unrestricted generator omits stages with no surviving triangle graphs.
     // Validate every listed file rather than assuming a dense range of stages.
     if (counts.empty())
-        throw std::runtime_error("missing triangle seed loop L=" + std::to_string(loop_number));
+        gc_io::fail("missing triangle seed loop L=" + std::to_string(loop_number));
     for (const auto& [v, count] : counts)
-        if (!std::filesystem::is_regular_file(triangle_seed_path(input, v)))
-            throw std::runtime_error("missing triangle seed stage V=" + std::to_string(v));
+        if (!gc_io::is_regular_file(triangle_seed_path(input, v)))
+            gc_io::fail("missing triangle seed stage V=" + std::to_string(v));
     return counts;
 }
 
@@ -171,35 +169,35 @@ SplitStageGraph<V> read_seed(const std::string& line) {
     constexpr int edges = V - 1 + loop_number;
     constexpr int bits = V * (V - 1) / 2;
     if (line.size() != 1 + (bits + 5) / 6 || line[0] != V + 63)
-        throw std::runtime_error("invalid seed graph6 dimensions");
+        gc_io::fail("invalid seed graph6 dimensions");
     for (unsigned char c : line)
-        if (c < 63 || c > 126) throw std::runtime_error("invalid graph6 character");
+        if (c < 63 || c > 126) gc_io::fail("invalid graph6 character");
     SplitStageGraph<V> graph;
     std::array<std::array<bool, V>, V> adjacent{};
     int bit = 0, e = 0;
     for (int b = 1; b < V; ++b)
         for (int a = 0; a < b; ++a, ++bit)
             if (((line[1 + bit / 6] - 63) >> (5 - bit % 6)) & 1) {
-                if (e == edges) throw std::runtime_error("seed has too many edges");
+                if (e == edges) gc_io::fail("seed has too many edges");
                 graph.setEdge(e++, a, b);
                 adjacent[a][b] = adjacent[b][a] = true;
             }
-    if (e != edges) throw std::runtime_error("seed has wrong loop order");
+    if (e != edges) gc_io::fail("seed has wrong loop order");
     const auto valences = graph.valence_array();
     if (std::ranges::any_of(valences, [](Int d) { return d < 3; }))
-        throw std::runtime_error("use the minimum-degree-three seed files");
+        gc_io::fail("use the minimum-degree-three seed files");
     for (int a = 0; a < V; ++a)
         for (int b = a + 1; b < V; ++b) {
             if (!adjacent[a][b]) continue;
             bool covered = false;
             for (int c = 0; c < V; ++c) covered |= adjacent[a][c] && adjacent[b][c];
-            if (!covered) throw std::runtime_error("seed edge is not covered by a triangle");
+            if (!covered) gc_io::fail("seed edge is not covered by a triangle");
         }
     return graph;
 }
 
 template <int V>
-void write_graph6(std::ostream& out, const SplitStageGraph<V>& graph) {
+void write_graph6(gc_io::output& out, const SplitStageGraph<V>& graph) {
     std::array<std::array<bool, V>, V> adjacent{};
     for (int e = 0; e < graph.N_EDGES_; ++e) {
         const auto [a, b] = graph.getEdge(e);

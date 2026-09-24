@@ -1,7 +1,7 @@
 #pragma once
 
 #include <algorithm>
-#include <map>
+#include "LinearProbeTable.hpp"
 #include <vector>
 #include "types.hpp"
 
@@ -16,9 +16,9 @@ struct ValenceSplit {
 
 // Incidence zero stays on the old vertex. Keep both unequal side sizes:
 // which side contains that incidence depends on the particular graph.
-inline std::map<ValenceArray, std::vector<ValenceSplit>>
+inline linear_probe_table<ValenceArray, std::vector<ValenceSplit>>
 valence_split_plans(const ValenceArray& parent) {
-    std::map<ValenceArray, std::vector<ValenceSplit>> plans;
+    linear_probe_table<ValenceArray, std::vector<ValenceSplit>> plans;
     for (int vertex = int(parent.size()) - 1; vertex >= 0; --vertex) {
         const int degree = parent[vertex];
         for (int moved = 2; moved <= degree - 2; ++moved) {

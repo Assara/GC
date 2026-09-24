@@ -1,7 +1,7 @@
+#include "IO/File.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -222,9 +222,9 @@ int main(int argc, char** argv) {
 		return EXIT_FAILURE;
 	}
 
-	const int wheel_n = std::stoi(argv[1]);
-	const int rounds = std::stoi(argv[2]);
-	const int iterations = std::stoi(argv[3]);
+	const int wheel_n = gc_io::number<int>(argv[1]);
+	const int rounds = gc_io::number<int>(argv[2]);
+	const int iterations = gc_io::number<int>(argv[3]);
 	const std::string workload_kind = argv[4];
 
 	if (rounds < 0 || iterations <= 0) {

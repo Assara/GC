@@ -1,7 +1,7 @@
 #pragma once
 #include <limits>
 #include <span>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include "Field.hpp"
 #include "OwnedArray.hpp"
 #include "recurrence_checkpoint.hpp"
@@ -9,7 +9,7 @@
 namespace VectorSpace::block_wiedemann_detail {
 inline std::size_t recurrence_product(std::size_t a,std::size_t b) {
     if(b && a>std::numeric_limits<std::size_t>::max()/b)
-        throw std::length_error("recurrence allocation size overflow");
+        gc_io::fail("recurrence allocation size overflow");
     return a*b;
 }
 
@@ -21,7 +21,7 @@ class packed_moments {
 public:
     packed_moments(std::size_t block,std::size_t capacity)
         :block_(block),values_(recurrence_product(recurrence_product(block,block),capacity)) {
-        if(!block)throw std::invalid_argument("zero recurrence block width");
+        if(!block)gc_io::fail("zero recurrence block width");
     }
     std::size_t block_size() const {return block_;}
     std::size_t size() const {return used_;}
@@ -30,7 +30,7 @@ public:
     std::span<K> operator[](std::size_t t) {return {values_.data()+t*block_*block_,block_*block_};}
     std::span<const K> operator[](std::size_t t) const {return {values_.data()+t*block_*block_,block_*block_};}
     std::span<K> append() {
-        if(used_==capacity())throw std::length_error("projected sequence capacity exhausted; increase sequence_capacity at setup");
+        if(used_==capacity())gc_io::fail("projected sequence capacity exhausted; increase sequence_capacity at setup");
         return (*this)[used_++];
     }
     void save(serialization::archive_output& out) const {
@@ -42,7 +42,7 @@ public:
     void load(serialization::archive_input& in) {
         in.section("projected-coefficients",[&] {
             in.expect(block_);const auto used=in.word();
-            if(used>capacity())throw std::length_error("checkpoint needs a larger sequence capacity");
+            if(used>capacity())gc_io::fail("checkpoint needs a larger sequence capacity");
             in.block<K>("projected-sequence",std::span<K>(values_.data(),used*block_*block_),used*block_,block_);
             used_=used;
         });
@@ -60,13 +60,13 @@ public:
     packed_generator(std::size_t block,std::size_t max_degree)
         :degrees_(block),values_(recurrence_product(recurrence_product(block,block),max_degree+1)) {
         if(!block || max_degree==std::numeric_limits<std::size_t>::max())
-            throw std::invalid_argument("invalid recurrence dimensions");
+            gc_io::fail("invalid recurrence dimensions");
     }
     std::size_t size() const {return degrees_.size();}
     std::size_t degree(std::size_t row) const {return degrees_[row];}
     std::size_t max_degree() const {return values_.size()/size()/size()-1;}
     void set_degree(std::size_t row,std::size_t degree) {
-        if(degree>max_degree())throw std::length_error("recurrence degree capacity exhausted");
+        if(degree>max_degree())gc_io::fail("recurrence degree capacity exhausted");
         degrees_[row]=degree;
     }
     std::span<K> coefficient(std::size_t row,std::size_t power) {

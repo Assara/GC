@@ -42,7 +42,7 @@ LINBOX_CXXFLAGS ?= $(shell pkg-config --cflags linbox givaro fflas-ffpack 2>/dev
 LINBOX_LDLIBS ?= $(shell pkg-config --libs linbox givaro fflas-ffpack 2>/dev/null || echo -llinbox -lgivaro -lfflas -lffpack -lgmp)
 
 # Compiler and linker flags
-CXXFLAGS  := -std=c++23 -O3 -march=native -Wall -Wextra -Wpedantic $(INC) $(OPENMP_CXXFLAGS)
+CXXFLAGS  := -std=c++23 -fno-exceptions -O3 -march=native -MMD -MP -Wall -Wextra -Wpedantic $(INC) $(OPENMP_CXXFLAGS)
 LDFLAGS   := $(LINKER_FLAG) $(OPENMP_LDFLAGS)
 
 # ======= SOURCE / BUILD SETUP =======
@@ -173,7 +173,7 @@ $(TEST_TARGET): $(TEST_OBJS)
 	$(LD) $(TEST_OBJS) $(LDFLAGS) -o $(TEST_TARGET)
 	@echo "✅ Build complete."
 
-$(BUILD_DIR)/%.o: %.cpp
+$(BUILD_DIR)/%.o: %.cpp Makefile $(wildcard IO/*.hpp)
 	@mkdir -p $(dir $@)
 	@echo "🔧 Compiling $<..."
 	$(CXX) $(CXXFLAGS) $(if $(filter tools/graph_standardizer_comparison.cpp tools/standardize3_profile.cpp,$<),-DGC_PROFILE_STANDARDIZER_SORT) -c $< -o $@
@@ -285,3 +285,5 @@ run-solver-compare: $(SOLVER_COMPARE_TARGET)
 	@./$(SOLVER_COMPARE_TARGET) $(or $(ROWS),5000) $(or $(COLS),5000) $(or $(NNZ),50000) $(or $(SEED),17)
 
 test: $(TEST_TARGET)
+
+-include $(shell find $(BUILD_DIR) -name '*.d' 2>/dev/null)

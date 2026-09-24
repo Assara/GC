@@ -4,10 +4,9 @@
 #include <bit>
 #include <charconv>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
+#include "IO/Directory.hpp"
 #include <limits>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <string_view>
 #include "LinearProbeSet.hpp"
@@ -18,27 +17,44 @@ namespace GraphGeneration {
 // headroom for the OS, worker scratch space and later growth. Also honour finite
 // cgroup-v2 limits at every ancestor of the current process's group.
 inline std::size_t split_reservation_budget() {
-    std::ifstream memory("/proc/meminfo");
+    std::string text;
     std::size_t available = 0;
-    for (std::string key, rest; memory >> key;) {
-        if (key == "MemAvailable:") { memory >> available; break; }
-        std::getline(memory, rest);
+    if (gc_io::read_text("/proc/meminfo", text)) {
+        gc_io::tokens fields(text);
+        for (auto key = fields.next(); !key.empty(); key = fields.next())
+            if (key == "MemAvailable:") { fields.read(available); break; }
     }
     available *= 1024;
-    std::ifstream groups("/proc/self/cgroup");
-    for (std::string line; std::getline(groups, line);) {
-        if (!line.starts_with("0::/")) continue;
-        const std::filesystem::path root("/sys/fs/cgroup");
-        auto group = root / std::filesystem::path(line.substr(3)).lexically_normal().relative_path();
-        for (;;) {
-            std::ifstream limit_file(group / "memory.max"), used_file(group / "memory.current");
-            std::size_t limit, used;
-            if ((limit_file >> limit) && (used_file >> used))
-                available = std::min(available, limit > used ? limit - used : 0);
-            if (group == root) break;
-            group = group.parent_path();
+    if (gc_io::read_text("/proc/self/cgroup", text)) {
+        gc_io::tokens lines(text);
+        for (auto line = lines.next(); !line.empty(); line = lines.next()) {
+            if (!line.starts_with("0::/")) continue;
+            const std::string root = "/sys/fs/cgroup";
+            auto group = root;
+            // Normalize the kernel path without allowing traversal above root.
+            std::vector<std::string> components;
+            auto relative = line.substr(4);
+            while (!relative.empty()) {
+                auto slash = relative.find('/');
+                auto part = relative.substr(0, slash);
+                if (part == "..") { if (!components.empty()) components.pop_back(); }
+                else if (!part.empty() && part != ".") components.emplace_back(part);
+                if (slash == std::string_view::npos) break;
+                relative.remove_prefix(slash + 1);
+            }
+            for (const auto& part : components) group = gc_io::join(group, part);
+            for (;;) {
+                std::string limit_text, used_text;
+                std::size_t limit, used;
+                if (gc_io::read_text(gc_io::join(group, "memory.max"), limit_text)
+                    && gc_io::read_text(gc_io::join(group, "memory.current"), used_text)
+                    && gc_io::tokens(limit_text).read(limit) && gc_io::tokens(used_text).read(used))
+                    available = std::min(available, limit > used ? limit - used : 0);
+                if (group == root) break;
+                group = gc_io::parent_path(group);
+            }
+            break;
         }
-        break;
     }
     auto budget = available / 2;
     // Optional reservation cap, not a process-wide memory limit. Useful when
@@ -50,7 +66,7 @@ inline std::size_t split_reservation_budget() {
         constexpr std::size_t unit = 1024 * 1024;
         if (error != std::errc{} || end != input.data() + input.size()
             || mib > std::numeric_limits<std::size_t>::max() / unit)
-            throw std::runtime_error("GC_TRIANGLE_RESERVE_MIB must be a nonnegative integer");
+            gc_io::fail("GC_TRIANGLE_RESERVE_MIB must be a nonnegative integer");
         budget = std::min(budget, mib * unit);
     }
     return budget;

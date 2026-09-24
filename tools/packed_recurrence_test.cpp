@@ -1,6 +1,10 @@
+#include "IO/Filesystem.hpp"
+#include "tests/ProcessChecks.hpp"
+#include "IO/Error.hpp"
 #include <cassert>
 #include <iostream>
-#include <fstream>
+#include "IO/File.hpp"
+#include <sstream>
 #include "GraphHomology/ContractionMatrices.hpp"
 #include "VectorSpace/block_wiedemann.hpp"
 using K=fieldType;
@@ -17,7 +21,7 @@ void fill(packed_moments<K>& moments,std::size_t end) {
 }
 int main() {
     const auto directory=std::filesystem::path("build")/("checkpoint_test_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    std::filesystem::create_directories(directory);
+    gc_io::filesystem::create_directories(directory);
     using namespace VectorSpace::serialization;
     assert(crc32c("123456789",9)==0xe3069283U);
     assert(~crc32c_software(~0U,reinterpret_cast<const unsigned char*>("123456789"),9)==0xe3069283U);
@@ -41,11 +45,11 @@ int main() {
     // Correct checksum and payload, but incompatible coefficient width.
     {
         bool rejected=false;
-        try {
+        rejected = test_support::fails([&] {
             archive_input in(directory/"matrix1.bin");
             using Wide=GraphHomology::ContractionMatrixStorage<VectorSpace::OwnedArray,std::int32_t>;
             auto matrix=Wide::load(in);
-        } catch(const std::runtime_error&) {rejected=true;}
+        });
         assert(rejected);
     }
     const auto path=directory/"working.bin";
@@ -76,19 +80,16 @@ int main() {
     // Damage header metadata, then the checksum, and reject both.
     for(bool metadata:{true,false}) {
         const auto bad=directory/(metadata?"bad_type.bin":"bad_checksum.bin");
-        std::filesystem::copy_file(path,bad);
-        {std::fstream file(bad,std::ios::binary|std::ios::in|std::ios::out);
-            if(metadata)file.seekp(24);else file.seekp(-1,std::ios::end);
-            char x=char(0xff);file.write(&x,1);
-            if(metadata) {
-                file.flush();std::vector<unsigned char> bytes(std::filesystem::file_size(bad));
-                file.seekg(0);file.read(reinterpret_cast<char*>(bytes.data()),bytes.size());
-                encode_word(bytes.data()+bytes.size()-8,crc32c(bytes.data(),bytes.size()-8));
-                file.seekp(0);file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
-            }}
+        gc_io::filesystem::copy_file(path,bad);
+        {
+            std::vector<unsigned char> bytes;
+            {gc_io::input file(bad);assert(file);auto data=file.contents();bytes.assign(data.begin(),data.end());}
+            bytes[metadata?24:bytes.size()-1]=0xff;
+            if(metadata)encode_word(bytes.data()+bytes.size()-8,crc32c(bytes.data(),bytes.size()-8));
+            gc_io::output file(bad);file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());file.close();
+        }
         bool rejected=false;
-        try {checkpoint_input in(bad);restored.load(in);state.load(in);in.finish();}
-        catch(const std::runtime_error&){rejected=true;}
+        rejected = test_support::fails([&] {checkpoint_input in(bad);restored.load(in);state.load(in);in.finish();});
         assert(rejected);
     }
     // Valid checksum but wrong field specifically in a per-vector descriptor.
@@ -100,14 +101,14 @@ int main() {
         K value=1;out.bytes(&value,sizeof(value));});out.finish();
     }
     bool rejected=false;
-    try {
+    rejected = test_support::fails([&] {
         checkpoint_input in(directory/"bad_vector_field.bin");K value;
         in.block<K>("current-krylov",std::span<K>(&value,1),1,1);in.finish();
-    }catch(const std::runtime_error&){rejected=true;}
+    });
     assert(rejected);
     // Exercise the real solver: exhaust capacity, release, resume with more RAM.
     using Solver=VectorSpace::block_wiedemann_solver<K>;
-    std::size_t uninterrupted_calls=0,resumed_calls=0;
+    test_support::shared_counter uninterrupted_calls, resumed_calls;
     auto apply=[&](std::size_t& calls){return [&calls](auto in,auto out,std::size_t b){
         ++calls;for(std::size_t i=0;i<64;++i)for(std::size_t j=0;j<b;++j)
             out[i*b+j]=i<63 ? K(i+1)*in[i*b+j] : K{};
@@ -118,9 +119,8 @@ int main() {
         auto full=Solver::from_square_operator(64,apply(uninterrupted_calls),config).nullspace();
         config.sequence_capacity=12;config.checkpoint_path=directory/(online?"online.bin":"batch.bin");
         bool exhausted=false;
-        try {auto partial=Solver::from_square_operator(64,apply(resumed_calls),config).nullspace();}
-        catch(const std::length_error&){exhausted=true;}
-        assert(exhausted && std::filesystem::exists(config.checkpoint_path));
+        exhausted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,apply(resumed_calls),config).nullspace();});
+        assert(exhausted && gc_io::filesystem::exists(config.checkpoint_path));
         config.sequence_capacity=140;config.resume_checkpoint=true;
         auto resumed=Solver::from_square_operator(64,apply(resumed_calls),config).nullspace();
         assert(full.complete && resumed.complete && full.basis==resumed.basis);
@@ -129,15 +129,16 @@ int main() {
     // Interrupt Horner evaluation, including a later attempt with accepted vectors.
     for(std::size_t stop_attempt:{1,2}) {
         Solver::options config{2,1,8,17,1};config.sequence_capacity=140;
-        std::size_t complete_calls=0,split_calls=0,horner_calls=0;
+        test_support::shared_counter complete_calls, split_calls;
+        std::size_t horner_calls=0;
         std::ostringstream log;config.log=&log;
         bool interrupt=false;
         const auto snapshot=directory/("reconstruction"+std::to_string(stop_attempt));
         auto operation=[&](std::size_t& calls) {return [&calls,&interrupt,&horner_calls,&log,&snapshot,stop_attempt](auto in,auto out,std::size_t b) {
-            if(interrupt && std::filesystem::exists(snapshot.string()+".reconstruction")
+            if(interrupt && gc_io::filesystem::exists(snapshot.string()+".reconstruction")
                 && log.str().find("nullspace attempt "+std::to_string(stop_attempt)+"/")!=std::string::npos
                 && log.str().find("Horner reconstruction",log.str().find("nullspace attempt "+std::to_string(stop_attempt)+"/"))!=std::string::npos
-                && ++horner_calls==4)throw std::runtime_error("simulated interruption");
+                && ++horner_calls==4)gc_io::fail("simulated interruption");
             ++calls;
             for(std::size_t i=0;i<64;++i)for(std::size_t j=0;j<b;++j)
                 out[i*b+j]=i<59 ? K(i+1)*in[i*b+j] : K{};
@@ -147,11 +148,7 @@ int main() {
         log.str("");log.clear();config.checkpoint_path=snapshot;
         config.reconstruction_checkpoint_seconds=0;interrupt=true;
         bool interrupted=false;
-        try {auto partial=Solver::from_square_operator(64,operation(split_calls),config).nullspace();}
-        catch(const std::runtime_error& error) {
-            interrupted=std::string(error.what())=="simulated interruption";
-            if(!interrupted)throw;
-        }
+        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,operation(split_calls),config).nullspace();}, "simulated interruption");
         assert(interrupted);interrupt=false;config.resume_checkpoint=true;
         const auto prior_log=log.str().size();
         auto resumed=Solver::from_square_operator(64,operation(split_calls),config).nullspace();
@@ -175,7 +172,7 @@ int main() {
         auto full=make().nullspace();assert(full.complete);
         config.checkpoint_path=directory/(wide?"wide-rank":"square-rank");
         auto rank=make().rank();assert(rank.rank==29 && rank.nullity==3);
-        assert(std::filesystem::exists(config.checkpoint_path.string()+".rank"));
+        assert(gc_io::filesystem::exists(config.checkpoint_path.string()+".rank"));
         config.resume_checkpoint=true;log.str("");log.clear();
         auto solver=make();auto resumed=solver.nullspace();
         assert(resumed.complete && resumed.basis==full.basis);
@@ -185,21 +182,21 @@ int main() {
         const auto again=make().rank();assert(again.rank==rank.rank);
         config.seed++;
         bool rejected=false;
-        try {auto incompatible=make().rank();}catch(const std::runtime_error&){rejected=true;}
+        rejected = test_support::fails([&] {auto incompatible=make().rank();});
         assert(rejected);
     }
     // Interrupt after durable saves throughout the production sequence path.
     for(const std::string phase:{"krylov","recurrence","validation","validation-complete"}) {
         Solver::options config{2,1,8,17,1};config.sequence_capacity=140;
-        std::size_t full_calls=0,split_calls=0,saves=0;
+        test_support::shared_counter full_calls, split_calls;
+        std::size_t saves=0;
         auto full=Solver::from_square_operator(64,apply(full_calls),config).nullspace();
         config.checkpoint_path=directory/("periodic-"+phase);config.checkpoint_seconds=0;
         config.on_checkpoint=[&](std::string_view saved_phase) {
-            if(saved_phase==phase && ++saves==(phase=="validation-complete"?1:3))throw std::runtime_error("checkpoint interruption");
+            if(saved_phase==phase && ++saves==(phase=="validation-complete"?1:3))gc_io::fail("checkpoint interruption");
         };
         bool interrupted=false;
-        try {auto partial=Solver::from_square_operator(64,apply(split_calls),config).nullspace();}
-        catch(const std::runtime_error& e){interrupted=std::string(e.what())=="checkpoint interruption";if(!interrupted)throw;}
+        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,apply(split_calls),config).nullspace();}, "checkpoint interruption");
         assert(interrupted);config.on_checkpoint={};config.resume_checkpoint=true;
         auto resumed=Solver::from_square_operator(64,apply(split_calls),config).nullspace();
         assert(resumed.complete && resumed.basis==full.basis);
@@ -218,11 +215,10 @@ int main() {
         std::ostringstream log;config.log=&log;std::size_t saves=0;
         config.on_checkpoint=[&](std::string_view phase){
             if(phase=="krylov" && log.str().find("nullspace attempt 2/")!=std::string::npos && ++saves==3)
-                throw std::runtime_error("later sequence interruption");
+                gc_io::fail("later sequence interruption");
         };
         bool interrupted=false;
-        try {auto partial=Solver::from_square_operator(64,operation,config).nullspace();}
-        catch(const std::runtime_error& e){interrupted=std::string(e.what())=="later sequence interruption";if(!interrupted)throw;}
+        interrupted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,operation,config).nullspace();}, "later sequence interruption");
         assert(interrupted);config.on_checkpoint={};config.resume_checkpoint=true;
         log.str("");log.clear();
         auto resumed=Solver::from_square_operator(64,operation,config).nullspace();
@@ -236,14 +232,14 @@ int main() {
         packed_generator<K> generator(2,256);
         const auto path=directory/"validation-progress.bin";
         bool interrupted=false;
-        try {
+        interrupted = test_support::fails([&] {
             state.generator(generator,[&](auto done,auto total){
                 if(done && done<total) {
                     checkpoint_output out(path);state.save(out);out.finish();
-                    throw std::runtime_error("validation interruption");
+                    gc_io::fail("validation interruption");
                 }
             });
-        }catch(const std::runtime_error&){interrupted=true;}
+        });
         assert(interrupted);
         minimal_generator_state<K> restored(moments,2);
         {checkpoint_input in(path);restored.load(in);in.finish();}

@@ -1,5 +1,5 @@
+#include "IO/File.hpp"
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -233,19 +233,19 @@ int write_split_waterfall_class(
 
 	cout << "found W" << +WheelN << " class of size: " << wheel_class->size() << endl;
 
-	ofstream out(output_path);
+	gc_io::output out(output_path);
 	if (!out) {
 		cerr << "failed to open " << output_path << endl;
 		return EXIT_FAILURE;
 	}
-	wheel_class->print(out);
+	wheel_class->write(out);
 	return EXIT_SUCCESS;
 }
 
 int main(int argc, char** argv) {
-	const int wheel_n = argc >= 2 ? std::stoi(argv[1]) : 7;
+	const int wheel_n = argc >= 2 ? gc_io::number<int>(argv[1]) : 7;
 	const string output_path = argc >= 3 ? argv[2] : "W" + std::to_string(wheel_n) + ".txt";
-	const int generated_rounds = argc >= 4 ? std::stoi(argv[3]) : -1;
+	const int generated_rounds = argc >= 4 ? gc_io::number<int>(argv[3]) : -1;
 
 	switch (wheel_n) {
 	case 3:

@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/Error.hpp"
 #include <algorithm>
 #include <numeric>
 #include <functional>
@@ -55,7 +56,7 @@ public:
          basis(recurrence_product(recurrence_product(width,width),sequence.capacity()+1)),
          discrepancy(width*b),constant(b*b),leading(b*b),lengths(width),degrees(width),order(width),
          selected(b),selected_degrees(b),validation_prefix(width),pivots(b) {
-        if(!block || block!=sequence.block_size() || workers<1)throw std::invalid_argument("invalid recurrence dimensions");
+        if(!block || block!=sequence.block_size() || workers<1)gc_io::fail("invalid recurrence dimensions");
         for(std::size_t r=0;r<width;++r){lengths[r]=1;row_data(r)[r]=1;degrees[r]=r>=b;}
     }
     std::size_t processed_terms() const {return processed;}
@@ -77,15 +78,15 @@ public:
     void load(serialization::archive_input& in) {
         in.section("recurrence-state-v2",[&] {
             in.expect(b);const auto terms=in.word();
-            if(terms>moments.size())throw std::runtime_error("checkpoint recurrence exceeds available sequence");
-            const auto active=in.word();if(active>1)throw std::runtime_error("invalid validation state");
+            if(terms>moments.size())gc_io::fail("checkpoint recurrence exceeds available sequence");
+            const auto active=in.word();if(active>1)gc_io::fail("invalid validation state");
             validation_active=active;
             in.integers<std::size_t>("validation-prefix",validation_prefix);
-            for(auto t:validation_prefix)if(t>moments.size())throw std::runtime_error("invalid validation progress");
+            for(auto t:validation_prefix)if(t>moments.size())gc_io::fail("invalid validation progress");
             for(std::size_t r=0;r<width;++r) {
                 const auto len=in.word(),degree=in.word();
                 if(!len || len>terms+1 || len>stride()/width || degree>terms+1)
-                    throw std::runtime_error("invalid checkpoint polynomial dimensions");
+                    gc_io::fail("invalid checkpoint polynomial dimensions");
                 in.block<K>("polynomial-row",std::span<K>(row_data(r),len*width),len,width);
                 lengths[r]=len;degrees[r]=degree;
             }
@@ -94,7 +95,7 @@ public:
     }
     using Progress=std::function<void(std::size_t,std::size_t)>;
     void process_up_to(std::size_t training,const Progress& progress={}) {
-        if(training>moments.size())throw std::out_of_range("recurrence training exceeds available moments");
+        if(training>moments.size())gc_io::fail("recurrence training exceeds available moments");
         for(;processed<training;) {
             validation_active=false;
             const auto t=processed;
@@ -171,7 +172,7 @@ public:
         const auto training=processed;
         if(!validation_active)std::fill(validation_prefix.begin(),validation_prefix.end(),0);
         validation_active=true;
-        if(result.size()!=b || result.max_degree()<processed/2)throw std::length_error("recurrence output capacity exhausted");
+        if(result.size()!=b || result.max_degree()<processed/2)gc_io::fail("recurrence output capacity exhausted");
         std::size_t count=0;
         std::iota(order.begin(),order.end(),0);
         std::sort(order.begin(),order.end(),[&](auto a,auto c){return degrees[a]!=degrees[c] ? degrees[a]<degrees[c] : a<c;});

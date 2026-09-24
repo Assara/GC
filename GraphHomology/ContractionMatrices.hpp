@@ -1,13 +1,13 @@
 #pragma once
+#include "IO/File.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <limits>
 #include <span>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include <string>
 #include <vector>
 #include "graph.hpp"
@@ -54,7 +54,7 @@ struct ContractionMatrixStorage {
             const auto rows=in.word(), columns=in.word(), entries=in.word();
             if(rows>UINT32_MAX || columns>=std::numeric_limits<std::size_t>::max()
                 || entries>std::numeric_limits<std::size_t>::max()/sizeof(std::size_t))
-                throw std::runtime_error("invalid sparse matrix dimensions");
+                gc_io::fail("invalid sparse matrix dimensions");
             matrix.rows=rows;
             matrix.offsets=Storage<std::size_t>(columns+1);
             matrix.row_indices=Storage<std::uint32_t>(entries);
@@ -66,13 +66,13 @@ struct ContractionMatrixStorage {
                 || !std::is_sorted(matrix.offsets.begin(),matrix.offsets.end())
                 || std::any_of(matrix.row_indices.begin(),matrix.row_indices.end(),
                     [&](auto row){return row>=rows;}))
-                throw std::runtime_error("invalid sparse matrix structure");
+                gc_io::fail("invalid sparse matrix structure");
         });
         return matrix;
     }
     template <VectorSpace::Field Field>
     std::vector<Field> apply(std::span<const Field> input) const {
-        if (input.size() != columns()) throw std::invalid_argument("matrix input dimension mismatch");
+        if (input.size() != columns()) gc_io::fail("matrix input dimension mismatch");
         std::vector<Field> result(rows);
         for (std::size_t c = 0; c < columns(); ++c)
             for (auto i = offsets[c]; i < offsets[c + 1]; ++i)
@@ -89,7 +89,7 @@ struct ContractionMatrixBuilder : ContractionMatrixStorage<std::vector> {
         std::sort(entries.begin(), entries.end());
         for (std::size_t i = 0; i < entries.size();) {
             auto row = entries[i].first;
-            if (row >= rows) throw std::out_of_range("matrix row out of range");
+            if (row >= rows) gc_io::fail("matrix row out of range");
             std::int64_t sum = 0;
             do { sum += entries[i++].second; } while (i < entries.size() && entries[i].first == row);
             if (!sum) continue;
@@ -124,7 +124,7 @@ struct EnumeratedBasis {
         auto it = std::lower_bound(graphs.begin(), graphs.end(), graph,
             [](const G& a, const G& b) { return a.half_edges < b.half_edges; });
         if (it == graphs.end() || it->half_edges != graph.half_edges)
-            throw std::runtime_error("nonzero contraction missing from target basis at L="
+            gc_io::fail("nonzero contraction missing from target basis at L="
                 + std::to_string(L) + " V=" + std::to_string(V)
                 + (G(graph).has_double_edge() ? " (parallel-edge graph; simple graph6 basis is not closed)" : ""));
         return static_cast<std::uint32_t>(it - graphs.begin());
@@ -135,39 +135,39 @@ struct EnumeratedBasis {
         // Adjacent chain groups beyond the simple minimum-degree-three range are zero.
         if constexpr (2 * G::N_EDGES_ < 3 * V || G::N_EDGES_ > V * (V - 1) / 2) return result;
         auto path = directory / ("graphs_L" + std::to_string(L) + "_V" + std::to_string(V) + ".g6");
-        std::ifstream input(path);
-        if (!input) throw std::runtime_error("cannot open basis input: " + path.string());
-        for (std::string line; std::getline(input, line);) {
+        gc_io::input input(path);
+        if (!input) gc_io::fail("cannot open basis input: " + path.string());
+        for (std::string line; gc_io::getline(input, line);) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.size() != 1 + (V * (V - 1) / 2 + 5) / 6 || line[0] != V + 63
                 || std::ranges::any_of(line, [](unsigned char c) { return c < 63 || c > 126; }))
-                throw std::runtime_error("invalid graph6 record in " + path.string());
+                gc_io::fail("invalid graph6 record in " + path.string());
             G graph;
             int bit = 0, edge = 0;
             for (int b = 1; b < V; ++b)
                 for (int a = 0; a < b; ++a, ++bit)
                     if (((line[1 + bit / 6] - 63) >> (5 - bit % 6)) & 1) {
-                        if (edge == G::N_EDGES_) throw std::runtime_error("wrong graph loop number");
+                        if (edge == G::N_EDGES_) gc_io::fail("wrong graph loop number");
                         graph.setEdge(edge++, a, b);
                     }
-            if (edge != G::N_EDGES_) throw std::runtime_error("wrong graph loop number");
+            if (edge != G::N_EDGES_) gc_io::fail("wrong graph loop number");
             if (std::ranges::any_of(graph.valence_array(), [](Int d) { return d < 3; })
                 || GraphGeneration::CutVertexSplitRule<V>(graph).vertex >= 0)
-                throw std::runtime_error("expected minimum-degree-three cut-free input graphs");
+                gc_io::fail("expected minimum-degree-three cut-free input graphs");
             typename G::Basis canonical(graph);
             G::std(canonical);
             ++result.input_graphs;
             if (canonical.getCoefficient() == fieldType{0}) { ++result.zero_graphs; continue; }
             result.graphs.push_back(canonical.getValue());
         }
-        if (!input.eof()) throw std::runtime_error("failed reading basis input");
+        if (!input.eof()) gc_io::fail("failed reading basis input");
         std::sort(result.graphs.begin(), result.graphs.end(),
             [](const G& a, const G& b) { return a.half_edges < b.half_edges; });
         for (std::size_t i = 1; i < result.graphs.size(); ++i)
             if (result.graphs[i - 1].half_edges == result.graphs[i].half_edges)
-                throw std::runtime_error("duplicate graph in basis input");
+                gc_io::fail("duplicate graph in basis input");
         if (result.graphs.size() > std::numeric_limits<std::uint32_t>::max())
-            throw std::overflow_error("basis requires more than 32-bit indices");
+            gc_io::fail("basis requires more than 32-bit indices");
         result.graphs.shrink_to_fit();
         return result;
     }
@@ -207,7 +207,7 @@ ContractionMatrix contraction_matrix(const EnumeratedBasis<L, V, P>& source,
             int sign;
             if (coefficient == fieldType{1}) sign = 1;
             else if (coefficient == fieldType{-1}) sign = -1;
-            else throw std::runtime_error("individual contraction is not a signed unit");
+            else gc_io::fail("individual contraction is not a signed unit");
             contractions.emplace_back(term.getValue(), sign);
         }
         std::sort(contractions.begin(), contractions.end(), [](const auto& a, const auto& b) {
@@ -227,7 +227,7 @@ ContractionMatrix contraction_matrix(const EnumeratedBasis<L, V, P>& source,
 
 // Verify every column of d_V d_(V+1), without allocating a product matrix.
 inline void check_chain(const ContractionMatrix& down, const ContractionMatrix& up) {
-    if (down.columns() != up.rows) throw std::invalid_argument("incompatible consecutive differentials");
+    if (down.columns() != up.rows) gc_io::fail("incompatible consecutive differentials");
     std::vector<std::pair<std::uint32_t, int>> terms;
     for (std::size_t c = 0; c < up.columns(); ++c) {
         terms.clear();
@@ -241,7 +241,7 @@ inline void check_chain(const ContractionMatrix& down, const ContractionMatrix& 
             const auto row = terms[i].first;
             std::int64_t sum = 0;
             do { sum += terms[i++].second; } while (i < terms.size() && terms[i].first == row);
-            if (sum) throw std::runtime_error("contraction differential does not square to zero");
+            if (sum) gc_io::fail("contraction differential does not square to zero");
         }
     }
 }

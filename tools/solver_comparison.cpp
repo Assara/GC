@@ -1,3 +1,4 @@
+#include "IO/File.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -47,7 +48,7 @@ std::vector<MatrixEntry> random_entries(
 	std::mt19937_64 rng(seed);
 	std::uniform_int_distribution<std::size_t> row_dist(0, image_dim - 1);
 	std::uniform_int_distribution<std::size_t> col_dist(0, domain_dim - 1);
-	std::uniform_int_distribution<std::uint64_t> coeff_dist(1, fieldType::modulus() - 1);
+	std::uniform_int_distribution<std::uint64_t> coeff_dist(1, fieldType::characteristic() - 1);
 
 	std::vector<MatrixEntry> entries;
 	entries.reserve(n_entries);
@@ -78,7 +79,7 @@ lil_matrix<fieldType> make_matrix(
 
 std::unique_ptr<fieldType[]> random_domain_vector(std::size_t domain_dim, std::uint64_t seed) {
 	std::mt19937_64 rng(seed);
-	std::uniform_int_distribution<std::uint64_t> coeff_dist(0, fieldType::modulus() - 1);
+	std::uniform_int_distribution<std::uint64_t> coeff_dist(0, fieldType::characteristic() - 1);
 	auto result = std::make_unique<fieldType[]>(domain_dim);
 	for (std::size_t i = 0; i < domain_dim; ++i) {
 		result[i] = fieldType{coeff_dist(rng)};
@@ -134,8 +135,8 @@ int run_solver_comparison(
 	using Matrix = LinBox::SparseMatrix<Field>;
 	using Vector = LinBox::DenseVector<Field>;
 
-	Field field(fieldType::modulus());
-	std::cout << "linbox field = GF(" << fieldType::modulus() << ")\n";
+	Field field(fieldType::characteristic());
+	std::cout << "linbox field = GF(" << fieldType::characteristic() << ")\n";
 	Matrix linbox_matrix(field, image_dim, domain_dim);
 	for (const auto& entry : entries) {
 		Field::Element value;
@@ -169,10 +170,10 @@ int run_solver_comparison(
 } // namespace
 
 int main(int argc, char** argv) {
-	const std::size_t image_dim = argc >= 2 ? std::stoull(argv[1]) : 5000;
-	const std::size_t domain_dim = argc >= 3 ? std::stoull(argv[2]) : 5000;
-	const std::size_t n_entries = argc >= 4 ? std::stoull(argv[3]) : 50000;
-	const std::uint64_t seed = argc >= 5 ? std::stoull(argv[4]) : 17;
+	const std::size_t image_dim = argc >= 2 ? gc_io::number<unsigned long long>(argv[1]) : 5000;
+	const std::size_t domain_dim = argc >= 3 ? gc_io::number<unsigned long long>(argv[2]) : 5000;
+	const std::size_t n_entries = argc >= 4 ? gc_io::number<unsigned long long>(argv[3]) : 50000;
+	const std::uint64_t seed = argc >= 5 ? gc_io::number<unsigned long long>(argv[4]) : 17;
 
 	if (image_dim == 0 || domain_dim == 0) {
 		std::cerr << "usage: " << argv[0] << " [image_dim] [domain_dim] [n_entries] [seed]\n";

@@ -1,14 +1,14 @@
 #pragma once
+#include "IO/File.hpp"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <filesystem>
-#include <fstream>
+#include "IO/Directory.hpp"
 #include <iostream>
 #include <limits>
-#include <map>
-#include <stdexcept>
+#include "LinearProbeTable.hpp"
+#include "IO/Error.hpp"
 #include <string>
 #include <vector>
 
@@ -50,7 +50,7 @@ class UnrestrictedTriangleSeedGenerator {
         return count;
     }
 
-    static void write_graph6(std::ostream& out, int vertices, const Edges& edges) {
+    static void write_graph6(gc_io::output& out, int vertices, const Edges& edges) {
         const auto adjacent = adjacency(vertices, edges);
         out.put(static_cast<char>(vertices + 63));
         int value = 0, bits = 0;
@@ -72,7 +72,7 @@ class UnrestrictedTriangleSeedGenerator {
         std::size_t candidates = 0;
     };
     // Every augmentation strictly increases loop order, including those with no new vertex.
-    std::map<std::pair<int, int>, Bucket> pending_; // (loop order, vertex count)
+    linear_probe_table<std::pair<int, int>, Bucket> pending_; // (loop order, vertex count)
 
     void add(int vertices, const Edges& edges) {
         const int loop = static_cast<int>(edges.size() / 2) - vertices + 1;
@@ -118,15 +118,14 @@ class UnrestrictedTriangleSeedGenerator {
     }
 
 public:
-    void run(const std::filesystem::path& directory) {
+    void run(const std::string& directory) {
         // Refuse existing directories so previous runs cannot be mixed or overwritten.
-        if (!directory.parent_path().empty())
-            std::filesystem::create_directories(directory.parent_path());
-        if (!std::filesystem::create_directory(directory))
-            throw std::runtime_error("use a fresh output directory: " + directory.string());
-        std::ofstream counts(directory / "counts.tsv");
-        counts.exceptions(std::ios::badbit | std::ios::failbit);
-        counts << "loop\tvertices\tedges\tcandidates\ttriangle_graphs\tseed_graphs\tseconds\n";
+        if (!gc_io::parent_path(directory).empty())
+            gc_io::create_directories(gc_io::parent_path(directory));
+        if (!gc_io::create_directory(directory))
+            gc_io::fail("use a fresh output directory: " + directory);
+        gc_io::output counts(gc_io::join(directory, "counts.tsv"));
+        counts.append("loop\tvertices\tedges\tcandidates\ttriangle_graphs\tseed_graphs\tseconds\n");
         const auto started = std::chrono::steady_clock::now();
         auto last_progress = started;
         add(3, {0, 1, 0, 2, 1, 2});
@@ -139,10 +138,8 @@ public:
                       << " graphs=" << bucket.graphs.size() << std::endl;
             const auto stage_start = std::chrono::steady_clock::now();
             const std::string suffix = "_L" + std::to_string(loop) + "_V" + std::to_string(vertices) + ".g6";
-            std::ofstream all(directory / ("triangles" + suffix));
-            std::ofstream seeds(directory / ("seeds" + suffix));
-            all.exceptions(std::ios::badbit | std::ios::failbit);
-            seeds.exceptions(std::ios::badbit | std::ios::failbit);
+            gc_io::output all(gc_io::join(directory, ("triangles" + suffix)));
+            gc_io::output seeds(gc_io::join(directory, ("seeds" + suffix)));
             std::size_t seed_count = 0, processed = 0;
             for (std::size_t slot = 0; slot < bucket.graphs.capacity(); ++slot) {
                 const auto& entry = bucket.graphs.data()[slot];
@@ -169,8 +166,7 @@ public:
             seeds.close();
             const double seconds = std::chrono::duration<double>(
                 std::chrono::steady_clock::now() - stage_start).count();
-            counts << loop << '\t' << vertices << '\t' << edges << '\t' << bucket.candidates
-                   << '\t' << bucket.graphs.size() << '\t' << seed_count << '\t' << seconds << std::endl;
+            { counts.append(loop, '\t', vertices, '\t', edges, '\t', bucket.candidates, '\t', bucket.graphs.size(), '\t', seed_count, '\t', seconds, '\n'); counts.flush(); }
             std::cout << "Finished L=" << loop << " V=" << vertices
                       << " candidates=" << bucket.candidates << " triangle_graphs=" << bucket.graphs.size()
                       << " seed_graphs=" << seed_count << " seconds=" << seconds << std::endl;

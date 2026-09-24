@@ -1,3 +1,4 @@
+#include "tests/ProcessChecks.hpp"
 #include <cassert>
 #include <iostream>
 #include <random>
@@ -95,10 +96,10 @@ int main(int argc,char** argv) {
         for(std::size_t r=0;r<2;++r)assert(std::ranges::equal(expected.row(r),actual.row(r)));
         moments[moments.size()-1][0]+=K(1);
         bool rejected=false;
-        try {
+        rejected = test_support::fails([&] {
             Finder wrong(moments,training,1,4,2);
             VectorSpace::serialization::archive_input in(path);wrong.load(in);
-        }catch(const std::runtime_error&){rejected=true;}
+        });
         assert(rejected);
         ++cases;
     }

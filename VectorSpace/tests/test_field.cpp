@@ -1,5 +1,5 @@
 #include <iostream>
-#include <stdexcept>
+#include "IO/Error.hpp"
 #include "VectorSpace/Field.hpp"
 #if __has_include(<boost/multiprecision/cpp_int.hpp>)
 #include "Q.hpp"
@@ -12,7 +12,7 @@ static_assert(!VectorSpace::Field<int>);
 static_assert(!VectorSpace::Field<std::string>);
 
 void check(bool passed) {
-    if (!passed) throw std::runtime_error("small signed field multiplication mismatch");
+    if (!passed) gc_io::fail("small signed field multiplication mismatch");
 }
 
 template <VectorSpace::Field F>

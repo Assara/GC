@@ -1,8 +1,8 @@
 #pragma once
+#include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,42 +31,42 @@ class GraphVisualizer {
 			const Graph<N_VERTICES, N_EDGES, N_OUT_HAIR, N_IN_HAIR, c, d, fieldType>& graph,
 			const Options& options
 		) {
-			std::ostringstream out;
+			gc_io::text out;
 			const auto valences = graph.valence_array();
 
-			out << "graph " << options.graph_name << " {\n";
-			out << "  layout=neato;\n";
-			out << "  overlap=false;\n";
-			out << "  splines=true;\n";
-			out << "  node [shape=circle, style=filled, fillcolor=white, fontname=\"Helvetica\"];\n";
-			out << "  edge [fontname=\"Helvetica\"];\n";
+			out.append("graph ", options.graph_name, " {\n");
+			out.append("  layout=neato;\n");
+			out.append("  overlap=false;\n");
+			out.append("  splines=true;\n");
+			out.append("  node [shape=circle, style=filled, fillcolor=white, fontname=\"Helvetica\"];\n");
+			out.append("  edge [fontname=\"Helvetica\"];\n");
 
 			for (Int v = 0; v < N_VERTICES; ++v) {
-				out << "  v" << +v << " [label=\"";
+				out.append("  v", +v, " [label=\"");
 				if (options.show_valence_labels) {
-					out << +v << " (" << +valences[v] << ")";
+					out.append(+v, " (", +valences[v], ")");
 				} else {
-					out << +v;
+					out.append(+v);
 				}
-				out << "\"";
+				out.append("\"");
 
 				if (options.color_by_valence) {
-					out << ", fillcolor=\"" << color_for_valence(valences[v]) << "\"";
+					out.append(", fillcolor=\"", color_for_valence(valences[v]), "\"");
 				}
 
-				out << "];\n";
+				out.append("];\n");
 			}
 
 			for (Int e = 0; e < N_EDGES; ++e) {
 				auto [u, v] = graph.getEdge(e);
-				out << "  v" << +u << " -- v" << +v;
+				out.append("  v", +u, " -- v", +v);
 				if (options.show_edge_labels) {
-					out << " [label=\"" << +e << "\"]";
+					out.append(" [label=\"", +e, "\"]");
 				}
-				out << ";\n";
+				out.append(";\n");
 			}
 
-			out << "}\n";
+			out.append("}\n");
 			return out.str();
 		}
 
@@ -99,8 +99,8 @@ class GraphVisualizer {
 			const Graph<N_VERTICES, N_EDGES, N_OUT_HAIR, N_IN_HAIR, c, d, fieldType>& graph,
 			const Options& options
 		) {
-			std::ofstream out(output_path);
-			out << to_dot(graph, options);
+			gc_io::output out(output_path);
+			out.append(to_dot(graph, options));
 		}
 
 		template <
@@ -126,7 +126,7 @@ class GraphVisualizer {
 			const std::string& prefix,
 			const Options& options
 		) {
-			std::filesystem::create_directories(output_dir);
+			gc_io::filesystem::create_directories(output_dir);
 
 			std::size_t index = 0;
 			for (const auto& be : lincomb) {
@@ -134,9 +134,9 @@ class GraphVisualizer {
 				current.graph_name = prefix + "_" + std::to_string(index);
 
 				const auto output_path = output_dir / (current.graph_name + ".dot");
-				std::ofstream out(output_path);
-				out << "// coefficient: " << be.getCoefficient() << "\n";
-				out << to_dot(be.getValue(), current);
+				gc_io::output out(output_path);
+				out.append("// coefficient: ", be.getCoefficient(), "\n");
+				out.append(to_dot(be.getValue(), current));
 				++index;
 			}
 		}

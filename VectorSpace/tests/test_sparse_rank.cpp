@@ -1,3 +1,4 @@
+#include "tests/ProcessChecks.hpp"
 #include "VectorSpace/sparse_rank.hpp"
 #include "types.hpp"
 
@@ -6,7 +7,6 @@
 #include <cstdint>
 #include <iostream>
 #include <random>
-#include <stdexcept>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -134,27 +134,21 @@ bool test_unsorted_duplicates_and_explicit_zeros() {
 bool test_invalid_row_is_rejected() {
 	Matrix matrix(2);
 	matrix.add_col({Matrix::Basis{2, Field{1}}});
-	try {
+	return test_support::fails([&] {
 		[[maybe_unused]] const Rank rank(matrix);
-	} catch (const std::out_of_range&) {
-		return true;
-	}
-	return expect(false, "out-of-range row throws std::out_of_range");
+	});
 }
 
 bool test_invalid_compressed_structure_is_rejected() {
-	auto throws_invalid_argument = [](const Matrix& matrix) {
-		try {
+	auto rejects_invalid_structure = [](const Matrix& matrix) {
+		return test_support::fails([&] {
 			[[maybe_unused]] const Rank rank(matrix);
-		} catch (const std::invalid_argument&) {
-			return true;
-		}
-		return false;
+		});
 	};
 
 	Matrix missing_sentinel(2);
 	missing_sentinel.col_ptr_.clear();
-	bool ok = expect(throws_invalid_argument(missing_sentinel),
+	bool ok = expect(rejects_invalid_structure(missing_sentinel),
 		"missing CSC sentinel is rejected");
 
 	Matrix descending_offsets(2);
@@ -162,13 +156,13 @@ bool test_invalid_compressed_structure_is_rejected() {
 	descending_offsets.add_col({});
 	descending_offsets.col_ptr_[1] = 1;
 	descending_offsets.col_ptr_[2] = 0;
-	ok &= expect(throws_invalid_argument(descending_offsets),
+	ok &= expect(rejects_invalid_structure(descending_offsets),
 		"descending CSC offsets are rejected");
 
 	Matrix trailing_entries(2);
 	trailing_entries.add_col({Matrix::Basis{0, Field{1}}});
 	trailing_entries.col_ptr_.back() = 0;
-	ok &= expect(throws_invalid_argument(trailing_entries),
+	ok &= expect(rejects_invalid_structure(trailing_entries),
 		"entries outside every CSC column are rejected");
 	return ok;
 }

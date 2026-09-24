@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/Error.hpp"
 #include <vector>
 #include "packed_recurrence.hpp"
 
@@ -20,7 +21,7 @@ struct reconstruction_state {
     void load(serialization::archive_input& in) {
         in.section("reconstruction-state",[&] {
             in.expect(rows);in.expect(columns);in.expect(degree);remaining=in.word();
-            if(remaining>degree)throw std::runtime_error("invalid reconstruction progress");
+            if(remaining>degree)gc_io::fail("invalid reconstruction progress");
             in.block<K>("accumulated-vectors",accumulator,rows,columns);
         });
     }

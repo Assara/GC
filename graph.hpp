@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/File.hpp"
 
 #include <array>
 #include <vector>
@@ -1349,6 +1350,38 @@ Int N_VERTICES,
 				out << "\n";
 
 				out << "grade = " << custom_filter() << "\n";
+			}
+
+			void write(gc_io::output& out) const {
+				out.append("printing graph:\n");
+
+				if (N_OUT_HAIR > 0) {
+					out.append("out_hair: ");
+					for (Int i = 0; i < N_OUT_HAIR; ++i) {
+						out.append(+half_edges[i]);
+						if (i < N_OUT_HAIR - 1) out.append(", ");
+					}
+					out.append("\n");
+				}
+
+				if (N_IN_HAIR > 0) {
+					out.append("in_hair: ");
+					for (Int i = 0; i < N_IN_HAIR; ++i) {
+						out.append(+half_edges[N_OUT_HAIR + i]);
+						if (i < N_IN_HAIR - 1) out.append(", ");
+					}
+					out.append("\n");
+				}
+
+				out.append("edges: ");
+				for (Int e = 0; e < N_EDGES; ++e) {
+					Int base = N_HAIR + 2 * e;
+					out.append("(", +half_edges[base], ",", +half_edges[base + 1], ")");
+					if (e < N_EDGES - 1) out.append(", ");
+				}
+				out.append("\n");
+
+				out.append("grade = ", custom_filter(), "\n");
 			}
 
 
