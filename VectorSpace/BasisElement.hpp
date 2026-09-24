@@ -1,6 +1,8 @@
 #pragma once
 
 #include "HasCompare.hpp"
+#include "IO/Serialization.hpp"
+#include <memory>
 #include "HasCustomizedMerge.hpp"
 // #include <memory>   // no longer needed
 
@@ -32,6 +34,27 @@ class BasisElement {
 
 
 		BasisElement(std::unique_ptr<T>&&, k) = delete;
+
+        static void serialize_header(gc_io::output& out)
+            requires gc_io::Serializable<T> && gc_io::Serializable<k> {
+            gc_io::write_header(out,"BasisElement",{1});
+            T::serialize_header(out);k::serialize_header(out);
+        }
+        static void deserialize_header(gc_io::input& in)
+            requires gc_io::Deserializable<T> && gc_io::Deserializable<k> {
+            gc_io::check_header(in,"BasisElement",{1});
+            T::deserialize_header(in);k::deserialize_header(in);
+        }
+        void serialize_raw(gc_io::output& out) const
+            requires gc_io::Serializable<T> && gc_io::Serializable<k> {
+            value.serialize_raw(out);coefficient.serialize_raw(out);
+        }
+        static BasisElement deserialize_raw(gc_io::input& in)
+            requires gc_io::Deserializable<T> && gc_io::Deserializable<k> {
+            auto value=T::deserialize_raw(in);
+            auto coefficient=k::deserialize_raw(in);
+            return BasisElement(std::move(value),std::move(coefficient));
+        }
 
 		// --- mutators ---
 

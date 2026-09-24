@@ -11,13 +11,14 @@ make -f GraphGeneration/Makefile.pipeline triangle-seeds TRIANGLE_MAX_LOOP=9
 ./build/triangle_seeds_unrestricted_L9 output/triangle_seeds_L9_new
 ```
 
-Seed generation writes a counts.tsv manifest and seeds_L*_V*.g6 files. Seeds
+Seed generation writes a counts.tsv manifest and seeds_L*_V*.bin files. Seeds
 include cut vertices: the splitting stage resolves cuts before expanding other
 vertices and emits only cut-free graphs. Keep these intermediate seeds when
 splitting; filtering them out loses valid output graphs.
 
-File I/O uses the mmap readers and writers in `IO/File.hpp`; graph6 and binary
-half-edge encodings are unchanged. Directory operations use POSIX helpers rather
+File I/O uses the mmap readers and writers in `IO/File.hpp`; new files contain the half-edge arrays as raw bytes, with no header or padding.
+Each stage has a fixed record length of `2*(L+V-1)` bytes, with dimensions
+recorded in filenames and `counts.tsv`. Readers accept only these raw records. Directory operations use POSIX helpers rather
 than `std::filesystem`. Stage and valence lookup uses `linear_probe_set` through
 `LinearProbeTable.hpp`, with a sorted pointer index retaining stage/group order.
 Streams are reserved for progress logs. Builds disable C++ exceptions; fatal
@@ -38,7 +39,7 @@ the same preference to virtual child adjacency before constructing the child.
 Equal scores remain eligible. Cut repair bypasses this reduction and uses
 CutVertexSplitRule. The tests compare the reduction against actual contractions.
 
-Both splitters require a fresh output directory and save graph6 files and
+Both splitters require a fresh output directory and save raw half-edge `.bin` files and
 counts.tsv. The shared-bucket splitter keeps a complete vertex stage in RAM.
 The valence-group splitter uses disk-backed parent groups to reduce memory.
 
@@ -46,7 +47,7 @@ The valence-group splitter uses disk-backed parent groups to reduce memory.
 
 `tools/split_triangle_seeds_by_valence.cpp` builds one target degree sequence at
 a time. The existing shared-bucket splitter remains available; both use the
-same graph6 I/O and bucket implementation in `TriangleSplitCommon.hpp`.
+same raw graph I/O and bucket implementation in `TriangleSplitCommon.hpp`.
 
 ```sh
 make -f GraphGeneration/Makefile.pipeline triangle-splits-valence TRIANGLE_SPLIT_LOOP=9
@@ -56,7 +57,7 @@ OMP_NUM_THREADS=8 ./build/triangle_splits_valence_L9 \
 ```
 
 The command requires a fresh output directory. It writes the usual per-vertex
-`graphs_L9_V*.g6` and `counts.tsv`, plus `valence_counts.tsv` with parent-group,
+`graphs_L9_V*.bin` and `counts.tsv`, plus `valence_counts.tsv` with parent-group,
 candidate, stored-graph, output-graph, and time counts for each target sequence.
 Graph6 representatives have nondecreasing vertex degrees. Output line order can
 vary with worker scheduling; graph identities are deterministic.
@@ -77,11 +78,11 @@ per graph. These are the existing filters, including internal cut-vertex graphs.
 Parent groups live in private binary files under `working/`, containing only
 canonical half-edge bytes. One target hash set and a batch of at most 4096
 parents occupy RAM. A completed target is drained directly to its binary file
-and public graph6 output without allocating a packed copy. Earlier parent files
+and public raw-byte output without allocating a packed copy. Earlier parent files
 are deleted only after all their target groups have been processed. All scratch
 files are removed on successful completion; partial runs retain their files and
 cannot be resumed or overwritten by this command. Scratch disk space can include
-two vertex stages in binary, in addition to the saved graph6 outputs.
+two vertex stages in binary, in addition to the saved raw-byte outputs.
 
 The largest individual valence group must still fit in memory. Hash tables grow
 normally; this is not a hard memory cap or an out-of-core hash set. No L12 run
@@ -255,20 +256,13 @@ make -f GraphGeneration/Makefile.pipeline build/valence_split_pipeline_test_L9
 The comparison test verifies exact canonical graph identities, absence of
 duplicates, sorted valences, relabelling invariance, and split routing.
 
-For independent comparison with nauty geng and labelg (installed separately):
-
-```sh
-make -f GraphGeneration/Makefile.pipeline run-triangle-comparison TRIANGLE_MAX_LOOP=6
-```
-
-This generates seeds and all split stages through the cap and compares each
-stage to `geng -C -d3`. The runner supports caps 3 through 10. Missing, extra,
-and duplicate isomorphism classes cause failure. Use fresh output directories.
-
 ## Completed large run
 
 The L11 shared-bucket run saved 216,162,805 graphs in 533.55 seconds with eight
-workers, peaking at 5.93 GiB RSS. Its graph6 files occupy about 4.3 GiB under
+workers, peaking at 5.93 GiB RSS. Its historical output files occupied about 4.3 GiB under
 `output/triangle_splits_L11_ready/graphs`. The final cubic stage has 497,818
 graphs. Completion was successful; unlike L10, this run has not had an independent
 full graph-identity comparison. L12 has not been run through splitting.
+
+Historical generated sets have been removed. New runs use raw half-edge records.
+The explicitly computed L10 and W9 representatives are preserved under `results/`.

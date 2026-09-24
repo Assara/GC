@@ -22,6 +22,28 @@ namespace VectorSpace {
 			public:
 				LinComb() = default;
 
+                static void serialize_header(gc_io::output& out) requires gc_io::Serializable<Element> {
+                    gc_io::write_header(out,"LinComb",{1,8});
+                    Element::serialize_header(out);
+                }
+                static void deserialize_header(gc_io::input& in) requires gc_io::Deserializable<Element> {
+                    gc_io::check_header(in,"LinComb",{1,8});
+                    Element::deserialize_header(in);
+                }
+                void serialize_raw(gc_io::output& out) const requires gc_io::Serializable<Element> {
+                    gc_io::write_word(out,elements.size());
+                    for(const auto& element:elements)element.serialize_raw(out);
+                }
+                static LinComb deserialize_raw(gc_io::input& in) requires gc_io::Deserializable<Element> {
+                    const auto count=gc_io::read_word(in);
+                    LinComb result;
+                    if(count>result.elements.max_size())gc_io::fail("serialized LinComb too large");
+                    result.elements.reserve(static_cast<std::size_t>(count));
+                    for(std::uint64_t i=0;i<count;++i)
+                        result.elements.push_back(Element::deserialize_raw(in));
+                    return result;
+                }
+
 				void standardize_all() {
 					if constexpr (!HasCanonized<T,k>) {
 						return;

@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/File.hpp"
+#include "IO/Serialization.hpp"
 #include <concepts>
 #include <cstdint>
 #include "IO/Error.hpp"
@@ -140,6 +140,20 @@ class Z32783 {
 
 		return r;  // v^(MOD-2) = v^{-1} mod MOD
 	}
+
+	static void serialize_header(gc_io::output& out) {
+        gc_io::write_header(out,"Z32783",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
+    }
+    static void deserialize_header(gc_io::input& in) {
+        gc_io::check_header(in,"Z32783",{1,characteristic(),sizeof(serialized_value_type),gc_io::native_byte_order});
+    }
+    void serialize_raw(gc_io::output& out) const { write_value(out,*this); }
+    static Z32783 deserialize_raw(gc_io::input& in) {
+        serialized_value_type storage;
+        gc_io::read_bytes(in,&storage,sizeof(storage));
+        if(storage>=characteristic())gc_io::fail("invalid serialized field residue");
+        Z32783 result;result.v_=storage;return result;
+    }
 
 	static void write_serialized_value(gc_io::output& out, const serialized_value_type& value) {
 		out.write(reinterpret_cast<const char*>(&value), sizeof(value));

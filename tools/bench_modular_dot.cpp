@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/File.hpp"
 #include "VectorSpace/modular_dot32783.hpp"
 #include <chrono>

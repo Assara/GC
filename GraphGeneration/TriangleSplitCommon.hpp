@@ -1,11 +1,13 @@
 #pragma once
+#include "IO/Text.hpp"
+#include "GraphGeneration/GraphFiles.hpp"
 #include "IO/File.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <chrono>
-#include "IO/Directory.hpp"
+#include "IO/Filesystem.hpp"
 #include <iostream>
 #include "LinearProbeTable.hpp"
 #include <memory>
@@ -44,8 +46,8 @@ constexpr int first_vertices = [] {
 static_assert(loop_number >= 3 && max_vertices <= 62);
 
 inline std::string triangle_seed_path(const std::string& input, int vertices) {
-    return gc_io::join(input, ("seeds_L" + std::to_string(loop_number)
-        + "_V" + std::to_string(vertices) + ".g6"));
+    return (gc_io::join(input, "seeds_L" + std::to_string(loop_number)
+        + "_V" + std::to_string(vertices)) + ".bin");
 }
 
 inline linear_probe_table<int, std::size_t> read_triangle_seed_counts(const std::string& input) {
@@ -164,25 +166,14 @@ struct Stage {
     }
 };
 
-template <int V>
-SplitStageGraph<V> read_seed(const std::string& line) {
-    constexpr int edges = V - 1 + loop_number;
-    constexpr int bits = V * (V - 1) / 2;
-    if (line.size() != 1 + (bits + 5) / 6 || line[0] != V + 63)
-        gc_io::fail("invalid seed graph6 dimensions");
-    for (unsigned char c : line)
-        if (c < 63 || c > 126) gc_io::fail("invalid graph6 character");
-    SplitStageGraph<V> graph;
+template <int V, class Function>
+std::size_t read_seeds(const std::string& path, Function consume) {
+    return read_graph_file<SplitStageGraph<V>>(path, [&](const auto& graph) {
     std::array<std::array<bool, V>, V> adjacent{};
-    int bit = 0, e = 0;
-    for (int b = 1; b < V; ++b)
-        for (int a = 0; a < b; ++a, ++bit)
-            if (((line[1 + bit / 6] - 63) >> (5 - bit % 6)) & 1) {
-                if (e == edges) gc_io::fail("seed has too many edges");
-                graph.setEdge(e++, a, b);
-                adjacent[a][b] = adjacent[b][a] = true;
-            }
-    if (e != edges) gc_io::fail("seed has wrong loop order");
+    for(Int e=0;e<graph.N_EDGES_;++e) {
+        const auto [a,b]=graph.getEdge(e);
+        adjacent[a][b]=adjacent[b][a]=true;
+    }
     const auto valences = graph.valence_array();
     if (std::ranges::any_of(valences, [](Int d) { return d < 3; }))
         gc_io::fail("use the minimum-degree-three seed files");
@@ -193,28 +184,8 @@ SplitStageGraph<V> read_seed(const std::string& line) {
             for (int c = 0; c < V; ++c) covered |= adjacent[a][c] && adjacent[b][c];
             if (!covered) gc_io::fail("seed edge is not covered by a triangle");
         }
-    return graph;
-}
-
-template <int V>
-void write_graph6(gc_io::output& out, const SplitStageGraph<V>& graph) {
-    std::array<std::array<bool, V>, V> adjacent{};
-    for (int e = 0; e < graph.N_EDGES_; ++e) {
-        const auto [a, b] = graph.getEdge(e);
-        adjacent[a][b] = adjacent[b][a] = true;
-    }
-    out.put(static_cast<char>(V + 63));
-    int value = 0, bits = 0;
-    for (int b = 1; b < V; ++b)
-        for (int a = 0; a < b; ++a) {
-            value = (value << 1) | adjacent[a][b];
-            if (++bits == 6) {
-                out.put(static_cast<char>(value + 63));
-                value = bits = 0;
-            }
-        }
-    if (bits) out.put(static_cast<char>((value << (6 - bits)) + 63));
-    out.put('\n');
+    consume(graph);
+    });
 }
 
 } // namespace GraphGeneration::triangle_split_detail

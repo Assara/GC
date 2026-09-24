@@ -1,0 +1,40 @@
+{
+  "format": "LinComb",
+  "version": 1,
+  "graph": {
+    "vertices": 14,
+    "edges": 23,
+    "outgoing_hairs": 0,
+    "incoming_hairs": 0,
+    "c": 0,
+    "d": 1,
+    "endpoint_bits": 8
+  },
+  "field": {
+    "class": "Z32783",
+    "prime": 32783,
+    "coefficient_bits": 32,
+    "byte_order": "little"
+  },
+  "source_files": {
+    "graphs.bin": "b17dc68fbffaa1a46a19f0f7b4a561a454ca36c0bf677a83a71476e7efe53054",
+    "coefficients.bin": "0060e71e576a9c3f61fc48584be3643cb19f2e6989688c414e5feaa155c44195",
+    "metadata.txt": "f4df47d2a3515525393496b58defbaecf7b2683c82d8974f83b9bf47251141ed"
+  },
+  "files": {
+    "h0.lincomb.bin": {
+      "sha256": "56f07a8fd97b42f16595692b6c0095f1d1fb92578e6898834c4c3d937812e124",
+      "bytes": 85195626,
+      "terms": 1703907,
+      "original_vector_id": 0
+    },
+    "h1.lincomb.bin": {
+      "sha256": "19a08924193d694b573fae4558c75a2ae4710b058f99ab4ba79da7cd9ca0b939",
+      "bytes": 85196276,
+      "terms": 1703920,
+      "original_vector_id": 1
+    }
+  },
+  "conversion": "Nonzero terms in original basis order; labels, endpoint directions, edge order and residues unchanged.",
+  "verification": "Each file written via GC and read via both LinComb and GC; every term compared exactly to the source-derived representative."
+}

@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include "IO/Error.hpp"
@@ -127,7 +128,7 @@ void run(const char* directory, bool ranks, std::size_t block_size, const char* 
         }
         const std::filesystem::path destination(output);
         // A fresh folder prevents accidentally replacing saved representatives.
-        if (!gc_io::filesystem::create_directory(destination))
+        if (!gc_io::create_directory(destination))
             gc_io::fail("nullspace output directory already exists");
         gc_io::output graphs(destination / "basis.tsv"), vectors(destination / "vectors.tsv"), metadata(destination / "metadata.txt");
         graphs.append("basis_id\tordered_directed_edges\n");

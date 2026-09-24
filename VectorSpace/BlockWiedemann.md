@@ -256,7 +256,7 @@ training limit, with holdout space added. At capacity exhaustion the solver
 saves its state to `options.checkpoint_path` and exits with status 1, releasing the process allocations. Restart with a larger capacity and `resume_checkpoint=true`.
 The default algorithm still uses separate Krylov and recurrence stages.
 
-`mmap_archive.hpp` provides a shared binary backend. Each component writes a
+`IO/Archive.hpp` provides a shared binary backend. Each component writes a
 named, length-delimited section and has its own reader:
 
 - Sparse CSC matrices: dimensions, offsets, graph indices and coefficients in

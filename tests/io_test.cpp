@@ -1,4 +1,5 @@
-#include "IO/Directory.hpp"
+#include "IO/Text.hpp"
+#include "IO/Filesystem.hpp"
 #include "LinearProbeTable.hpp"
 #include "VectorSpace/random_state.hpp"
 #include "tests/ProcessChecks.hpp"
@@ -30,6 +31,23 @@ int main() {
     }
     {
         gc_io::input in(path);
+        // Offset reads must leave the sequential cursor alone.
+        char slice[37];
+        in.read_at(slice, sizeof(slice), 65529);
+        assert(std::string_view(slice, sizeof(slice)) ==
+               std::string_view(bytes).substr(65529, sizeof(slice)));
+        assert(in.peek() == static_cast<unsigned char>(bytes[0]));
+        assert(in.read(slice, sizeof(slice)));
+        assert(std::string_view(slice, sizeof(slice)) ==
+               std::string_view(bytes).substr(0, sizeof(slice)));
+        in.read_at(nullptr, 0, in.size());
+        assert(test_support::fails([&] { in.read_at(slice, 1, in.size()); },
+                                   "out of range"));
+        assert(test_support::fails([&] { in.read_at(slice, 0, in.size()+1); },
+                                   "out of range"));
+    }
+    {
+        gc_io::input in(path);
         assert(in.contents() == bytes);
         std::string copy(bytes.size(), '\0');
         assert(in.read(copy.data(), copy.size()));
@@ -37,6 +55,44 @@ int main() {
         char extra;
         assert(!in.read(&extra, 1));
         assert(in.eof());
+    }
+    {
+        gc_io::input in(path);
+        // Mix small reads across refill boundaries with large direct reads.
+        std::string copy(bytes.size(), '\0');
+        std::size_t position = 0;
+        for (std::size_t count : {1, 65530, 17, 70000, 3}) {
+            assert(in.peek() == static_cast<unsigned char>(bytes[position]));
+            assert(in.read(copy.data() + position, count));
+            position += count;
+        }
+        while (position < bytes.size()) {
+            const auto count = std::min<std::size_t>(37, bytes.size() - position);
+            assert(in.read(copy.data() + position, count));
+            position += count;
+        }
+        assert(copy == bytes && in.peek() == -1);
+        // Backwards offset reads refill the buffer without changing EOF/cursor.
+        char slice[19];
+        in.read_at(slice, sizeof(slice), 3);
+        assert(std::string_view(slice, sizeof(slice)) ==
+               std::string_view(bytes).substr(3, sizeof(slice)));
+        assert(in.peek() == -1);
+    }
+    {
+        const auto shortened = gc_io::join(directory, "shortened");
+        {
+            gc_io::output out(shortened);
+            out.write(bytes.data(), bytes.size());
+            assert(out.tellp() == bytes.size());
+            out.sync();
+        }
+        gc_io::input in(shortened);
+        assert(::truncate(shortened.c_str(), 7) == 0);
+        assert(test_support::fails([&] {
+            std::string copy(bytes.size(), '\0');
+            in.read(copy.data(), copy.size());
+        }, "truncated during read"));
     }
     {
         gc_io::output out(path);

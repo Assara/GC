@@ -215,7 +215,7 @@ private:
             if(!checkpoint_path.empty() && std::chrono::duration<double>(
                 std::chrono::steady_clock::now()-last_checkpoint).count()>=options_.checkpoint_seconds)checkpoint(phase);
         };
-        if(allow_resume && options_.resume_checkpoint && !checkpoint_path.empty() && gc_io::filesystem::exists(checkpoint_path)) {
+        if(allow_resume && options_.resume_checkpoint && !checkpoint_path.empty() && gc_io::exists(checkpoint_path)) {
             if(checkpoint_path.empty())gc_io::fail("resume requires checkpoint_path");
             block_wiedemann_detail::checkpoint_input in(checkpoint_path);
             in.section("solver-state",[&]{
@@ -462,7 +462,7 @@ public:
     rank_result rank() const {
         std::optional<kernel_start> cached;
         if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
-            && gc_io::filesystem::exists(options_.checkpoint_path.string()+".rank"))
+            && gc_io::exists(options_.checkpoint_path.string()+".rank"))
             return load_rank(cached);
         return compute_rank(options_.checkpoint_path.empty() ? nullptr : &cached);
     }
@@ -569,7 +569,7 @@ public:
         std::optional<Generator> restored_gen;
         std::optional<Reconstruction> restored_state;
         if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
-            && gc_io::filesystem::exists(reconstruction_path)) {
+            && gc_io::exists(reconstruction_path)) {
             block_wiedemann_detail::checkpoint_input in(reconstruction_path);
             std::size_t basis_size=0,degree=0,count=0;
             in.section("nullspace-reconstruction",[&] {
@@ -613,7 +613,7 @@ public:
             if(check!=restored_initial)gc_io::fail("reconstruction checkpoint operator mismatch");
             if(options_.log)*options_.log << "reconstruction resumed remaining=" << restored_state->remaining << std::endl;
         } else if(options_.resume_checkpoint && !options_.checkpoint_path.empty()
-            && gc_io::filesystem::exists(options_.checkpoint_path.string()+".rank"))
+            && gc_io::exists(options_.checkpoint_path.string()+".rank"))
             result.rank_estimate=load_rank(cached);
         else result.rank_estimate=compute_rank(&cached);
         const auto target=result.rank_estimate.nullity;

@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include <cmath>
@@ -248,7 +249,7 @@ int main(int argc, char** argv) {
 		const std::filesystem::path output_path = argv[4];
 		const std::string graph_name = argc == 6 ? argv[5] : (family + std::to_string(n));
 
-		gc_io::filesystem::create_directories(output_path.parent_path());
+		gc_io::create_directories(output_path.parent_path());
 		return render_for_n(n, family, sequence, output_path, graph_name);
 	}
 }

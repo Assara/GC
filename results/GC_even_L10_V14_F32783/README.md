@@ -19,15 +19,39 @@ Graphs preserve the vertex labels and ordered edge endpoints used by the solver.
 
 See ../../GraphHomology/RepresentativeArchive.md for the binary format.
 
-```bash
-python3 tools/representative_archive.py verify results/GC_even_L10_V14_F32783
-python3 tools/representative_archive.py unpack \
-  results/GC_even_L10_V14_F32783 output/L10_recovered
+The manifest retains the original SHA-256 hashes for basis.tsv, vectors.tsv,
+automorphisms.tsv, and metadata.txt. The standalone recovery tool has been
+removed; the binary format specification above describes the stored data.
+run.log.gz contains the original run log, including checkpoint resumptions.
+
+## Direct LinComb / GC files
+
+`h0.lincomb.bin` and `h1.lincomb.bin` store the original representatives directly
+in the composable C++ LinComb format. Each is self-contained: a checked graph/field
+header, a 64-bit term count, then ordered half-edge bytes and a 32-bit coefficient
+per term. GC uses exactly the same format, without an additional header.
+
+- h0: 1,703,907 nonzero terms; 85,195,626 bytes.
+- h1: 1,703,920 nonzero terms; 85,196,276 bytes.
+
+Zero coefficients are omitted. Graph labels, endpoint directions, edge order,
+term order and residues are unchanged. These are h0 and h1, not the bracket and
+its chosen complement. Each file was read through both LinComb and GC and every
+term compared exactly. `lincomb_manifest.json` records SHA-256 hashes and source
+archive identities. The original archive files remain intact.
+
+```cpp
+#include "graph.hpp"
+#include "GC.hpp"
+
+using Class = GC<14, 23, 0, 0, 0, 1>; // fieldType must be Z32783
+
+gc_io::input in("results/GC_even_L10_V14_F32783/h0.lincomb.bin");
+auto h0 = gc_io::deserialize<Class>(in);
+// gc_io::deserialize<Class::L>(in) reads the same format from a fresh reader.
 ```
 
-The unpack command restores basis.tsv, vectors.tsv, automorphisms.tsv, and
-metadata.txt, verifying their SHA-256 hashes against the original files.
-run.log.gz contains the original run log, including checkpoint resumptions.
+Format details: ../../IO/README.md, "Composable object serialization".
 
 ## Known bracket direction
 

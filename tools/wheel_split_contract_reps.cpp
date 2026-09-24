@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include <chrono>
@@ -100,7 +101,7 @@ template <typename GraphType>
 void save_graph_records(const std::string& path, const std::vector<GraphType>& graphs) {
 	const std::filesystem::path output_file(path);
 	if (output_file.has_parent_path()) {
-		gc_io::filesystem::create_directories(output_file.parent_path());
+		gc_io::create_directories(output_file.parent_path());
 	}
 
 	gc_io::output out(path);
@@ -668,7 +669,7 @@ private:
 		const DenseImageVec& yi
 	) const {
 		if (path.has_parent_path()) {
-			gc_io::filesystem::create_directories(path.parent_path());
+			gc_io::create_directories(path.parent_path());
 		}
 		const std::filesystem::path tmp_path = path.string() + ".tmp";
 		gc_io::output out(tmp_path);
@@ -691,6 +692,7 @@ private:
 		write_field_vector(out, signatures.data(), signatures.size());
 		write_field_vector(out, random_vector_.get(), static_cast<std::size_t>(matrix_.image_dim()));
 		write_field_vector(out, yi.get(), static_cast<std::size_t>(matrix_.image_dim()));
+		out.sync();
 		out.close();
 
 		if (!out) {
@@ -782,7 +784,7 @@ private:
 		const DenseImageVec& acc
 	) const {
 		if (path.has_parent_path()) {
-			gc_io::filesystem::create_directories(path.parent_path());
+			gc_io::create_directories(path.parent_path());
 		}
 		const std::filesystem::path tmp_path = path.string() + ".tmp";
 		gc_io::output out(tmp_path);
@@ -806,6 +808,7 @@ private:
 		write_binary_value(out, poly_size);
 		write_field_vector(out, connection_poly.data(), connection_poly.size());
 		write_field_vector(out, acc.get(), static_cast<std::size_t>(matrix_.image_dim()));
+		out.sync();
 		out.close();
 
 		if (!out) {
@@ -977,7 +980,7 @@ bool write_representatives(
 	const std::vector<GraphType>& graphs
 ) {
 	if (output_path.has_parent_path()) {
-		gc_io::filesystem::create_directories(output_path.parent_path());
+		gc_io::create_directories(output_path.parent_path());
 	}
 
 	gc_io::output out(output_path);
@@ -1027,7 +1030,7 @@ bool write_class_file(
 	const GCType& gamma
 ) {
 	if (output_path.has_parent_path()) {
-		gc_io::filesystem::create_directories(output_path.parent_path());
+		gc_io::create_directories(output_path.parent_path());
 	}
 
 	gc_io::output out(output_path);
@@ -1458,7 +1461,7 @@ int run_split_map_export_case(
 	const std::filesystem::path metadata_path = prefix.string() + "_metadata.txt";
 
 	if (columns_path.has_parent_path()) {
-		gc_io::filesystem::create_directories(columns_path.parent_path());
+		gc_io::create_directories(columns_path.parent_path());
 	}
 
 	gc_io::output columns_out(columns_path);
@@ -1726,7 +1729,7 @@ int run_split_map_solve_case(
 	          << nonzero_coefficients << '\n';
 
 	if (solution_path.has_parent_path()) {
-		gc_io::filesystem::create_directories(solution_path.parent_path());
+		gc_io::create_directories(solution_path.parent_path());
 	}
 	gc_io::output out(solution_path);
 	if (!out) {

@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/Text.hpp"
 #include "IO/File.hpp"
 
 #include "VectorSpace/LinComb.hpp"
@@ -62,6 +63,21 @@ class GC {
 				AssumeBasisOrderTag)     
 			: vec(std::move(elems), AssumeBasisOrderTag{}) 
 			{}
+
+        static void serialize_header(gc_io::output& out) requires gc_io::Serializable<L> {
+            L::serialize_header(out);
+        }
+        static void deserialize_header(gc_io::input& in) requires gc_io::Deserializable<L> {
+            L::deserialize_header(in);
+        }
+        void serialize_raw(gc_io::output& out) const requires gc_io::Serializable<L> {
+            vec.serialize_raw(out);
+        }
+        static ThisGC deserialize_raw(gc_io::input& in) requires gc_io::Deserializable<L> {
+            ThisGC result;
+            result.vec=L::deserialize_raw(in);
+            return result;
+        }
 
 		// Access the underlying vector
 		const VectorSpace::LinComb<GraphType, fieldType>& data() const {

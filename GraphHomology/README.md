@@ -1,6 +1,6 @@
 # Enumerated bases and contraction matrices
 
-The first homology stage loads generated graph6 files for fixed loop L and
+The first homology stage loads generated raw half-edge `.bin` files for fixed loop L and
 vertex counts V-1, V, V+1, removes graphs that vanish under the chosen orientation
 signs, and enumerates canonical representatives in lexicographic half-edge order.
 All three bases and the two contraction matrices stay in RAM in a
@@ -41,7 +41,7 @@ original differential, not to coefficients created by later field elimination.
 
 Bases are stored once as packed edge endpoints. Matrix construction uses binary
 search in the sorted target basis, avoiding a second graph hash table. IDs do not
-depend on the order of records in input graph6 files. Duplicate input classes and
+depend on the order of records in input graph files. Duplicate input classes and
 missing nonzero targets are errors. Input files must contain the generated
 cut-free, simple graphs of minimum degree three. Mathematically impossible simple
 graph stages at either end of the chosen window are treated as empty.

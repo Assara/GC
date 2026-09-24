@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "coalgebra_utils.hpp"
 #include "examplegraphs.hpp"
 #include "GraphHomology/ContractionMatrices.hpp"
@@ -76,7 +77,7 @@ void write_vector(const std::filesystem::path& path,const std::vector<F>& x) {
 int main(int argc,char** argv) {
     if(argc!=5)gc_io::fail("Usage: bracket_l5_w9 W9_RESULT L10_RESULT L10_GRAPH_DIRECTORY OUTPUT_DIRECTORY");
     const std::filesystem::path source_path=argv[1],target_path=argv[2],graphs=argv[3],out=argv[4];
-    if(!gc_io::filesystem::create_directory(out))gc_io::fail("output directory already exists");
+    if(!gc_io::create_directory(out))gc_io::fail("output directory already exists");
     const auto start=Clock::now();
     auto elapsed=[&]{return std::chrono::duration<double>(Clock::now()-start).count();};
     std::cout<<"phase=load prime="<<F::characteristic()<<" threads=8"<<std::endl;

@@ -1,5 +1,6 @@
 #pragma once
 #include "IO/Filesystem.hpp"
+#include "IO/File.hpp"
 #include <bit>
 #include <array>
 #include <cerrno>
@@ -11,9 +12,6 @@
 #include <string>
 #include <type_traits>
 #include <vector>
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <unistd.h>
 #if defined(__x86_64__)
 #include <nmmintrin.h>
 #endif
@@ -33,52 +31,21 @@ __attribute__((target("sse4.2"))) inline std::uint32_t crc32c_hardware(std::uint
     while(size--){crc=_mm_crc32_u8(crc,*data++);}return crc;
 }
 #endif
-inline std::uint32_t crc32c(const void* data,std::size_t size) {
+inline std::uint32_t crc32c_update(std::uint32_t crc,const void* data,std::size_t size) {
     const auto* bytes=static_cast<const unsigned char*>(data);
 #if defined(__x86_64__)
-    if(__builtin_cpu_supports("sse4.2"))return ~crc32c_hardware(~0U,bytes,size);
+    if(__builtin_cpu_supports("sse4.2"))return crc32c_hardware(crc,bytes,size);
 #endif
-    return ~crc32c_software(~0U,bytes,size);
+    return crc32c_software(crc,bytes,size);
 }
-class mapping {
-    int fd_=-1;
-    void* data_=MAP_FAILED;
-    std::size_t size_=0;
-public:
-    mapping(const std::filesystem::path& path,std::size_t size=0) {
-        fd_=::open(path.c_str(),size ? O_RDWR|O_CREAT|O_TRUNC : O_RDONLY,0600);
-        if(fd_<0)gc_io::fail("cannot open mmap archive: "+path.string());
-        if(size) {
-            if(size>std::size_t(std::numeric_limits<off_t>::max()) || ::ftruncate(fd_,size)) {
-                ::close(fd_);gc_io::fail("cannot size mmap archive");
-            }
-            // Reserve disk blocks before mapping; detect ENOSPC before a write can SIGBUS.
-            const int error=::posix_fallocate(fd_,0,size);
-            if(error && error!=EOPNOTSUPP && error!=ENOSYS && error!=EINVAL) {
-                ::close(fd_);gc_io::fail("cannot reserve mmap archive disk space");
-            }
-            size_=size;
-        } else {
-            const auto length=::lseek(fd_,0,SEEK_END);
-            if(length<=0){::close(fd_);gc_io::fail("empty mmap archive");}
-            size_=length;
-        }
-        data_=::mmap(nullptr,size_,size ? PROT_READ|PROT_WRITE : PROT_READ,MAP_SHARED,fd_,0);
-        if(data_==MAP_FAILED){::close(fd_);gc_io::fail("cannot map archive");}
-    }
-    mapping(const mapping&)=delete;
-    mapping& operator=(const mapping&)=delete;
-    ~mapping(){if(data_!=MAP_FAILED)::munmap(data_,size_);if(fd_>=0)::close(fd_);}
-    unsigned char* data(){return static_cast<unsigned char*>(data_);}
-    const unsigned char* data() const{return static_cast<const unsigned char*>(data_);}
-    std::size_t size() const{return size_;}
-    void flush(){if(::msync(data_,size_,MS_SYNC) || ::fsync(fd_))gc_io::fail("mmap archive flush failed");}
-};
+inline std::uint32_t crc32c(const void* data,std::size_t size) {
+    return ~crc32c_update(~0U,data,size);
+}
 inline void encode_word(unsigned char* out,std::uint64_t value){for(int i=0;i<8;++i)out[i]=value>>(8*i);}
 inline std::uint64_t decode_word(const unsigned char* in){std::uint64_t value=0;for(int i=0;i<8;++i)value|=std::uint64_t(in[i])<<(8*i);return value;}
 
 // Small metadata is owned here; large payloads are borrowed until finish().
-// The final size is known before mmap, so no remapping or large staging copy.
+// Payloads stream through the shared byte writer without a staging copy.
 class archive_output {
     struct piece {std::size_t offset,size;const void* payload;};
     std::filesystem::path path_;
@@ -123,30 +90,56 @@ public:
     }
     void finish() {
         const auto temporary=path_.string()+".tmp";
-        {mapping file(temporary,size_+8);auto* dest=file.data();
-            for(const auto& p:pieces_){std::memcpy(dest,p.payload?p.payload:metadata_.data()+p.offset,p.size);dest+=p.size;}
-            encode_word(dest,crc32c(file.data(),size_));file.flush();}
-        gc_io::filesystem::rename(temporary,path_);
+        {
+            gc_io::output file(temporary);
+            if(!file)gc_io::fail("cannot open archive output");
+            std::uint32_t crc=~0U;
+            for(const auto& p:pieces_) {
+                const auto* data=p.payload?p.payload:metadata_.data()+p.offset;
+                file.write(static_cast<const char*>(data),p.size);
+                crc=crc32c_update(crc,data,p.size);
+            }
+            unsigned char checksum[8];encode_word(checksum,~crc);
+            file.write(reinterpret_cast<const char*>(checksum),8);
+            file.sync();file.close();
+        }
+        gc_io::rename(temporary,path_);
     }
 };
 class archive_input {
-    mapping file_;
+    gc_io::input file_;
     std::size_t position_=0,end_;
 public:
     explicit archive_input(const std::filesystem::path& path):file_(path),end_(file_.size()>=8?file_.size()-8:0) {
-        if(file_.size()<40 || decode_word(file_.data()+end_)!=crc32c(file_.data(),end_))
-            gc_io::fail("truncated or corrupt mmap archive");
+        if(!file_ || file_.size()<40)gc_io::fail("truncated or corrupt archive");
+        std::array<unsigned char,65536> buffer;
+        std::uint32_t crc=~0U;
+        for(std::size_t offset=0;offset<end_;) {
+            const auto count=std::min(buffer.size(),end_-offset);
+            file_.read_at(buffer.data(),count,offset);
+            crc=crc32c_update(crc,buffer.data(),count);offset+=count;
+        }
+        file_.read_at(buffer.data(),8,end_);
+        if(decode_word(buffer.data())!=std::uint32_t(~crc))
+            gc_io::fail("truncated or corrupt archive");
         expect(0x47435041434b3031ULL);expect(1);expect(std::endian::native==std::endian::little?0:1);expect(1);
     }
     void bytes(void* data,std::size_t size) {
         if(size>end_-position_)gc_io::fail("truncated archive section");
-        if(size)std::memcpy(data,file_.data()+position_,size);position_+=size;
+        if(size)file_.read_at(data,size,position_);position_+=size;
     }
     std::uint64_t word(){unsigned char data[8];bytes(data,8);return decode_word(data);}
     void expect(std::uint64_t value){if(word()!=value)gc_io::fail("incompatible archive metadata");}
     void text(const std::string& expected) {
-        expect(expected.size());if(expected.size()>end_-position_ || std::memcmp(file_.data()+position_,expected.data(),expected.size()))
-            gc_io::fail("archive field/section mismatch");position_+=expected.size();
+        expect(expected.size());
+        std::array<char,256> buffer;
+        for(std::size_t offset=0;offset<expected.size();) {
+            const auto count=std::min(buffer.size(),expected.size()-offset);
+            bytes(buffer.data(),count);
+            if(std::memcmp(buffer.data(),expected.data()+offset,count))
+                gc_io::fail("archive field/section mismatch");
+            offset+=count;
+        }
     }
     template<class Function> void section(const std::string& name,Function read) {
         text(name);const auto length=word();if(length>end_-position_)gc_io::fail("invalid archive section size");

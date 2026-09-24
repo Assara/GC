@@ -2,7 +2,9 @@
 
 These archives preserve the ordered graph basis and canonical finite-field
 residues, independently of C++ object layouts, compiler, or host endianness.
-The reader/writer is `tools/representative_archive.py` (Python standard library).
+The standalone Python exporter has been removed. This specification is retained
+to keep the existing committed archives recoverable; no replacement reader is
+provided yet.
 This is a result format, separate from resumable solver checkpoints.
 
 Each binary file has this envelope:
@@ -65,20 +67,12 @@ and coordinate conversions without recomputing graph symmetries.
 ## Integrity and recovery
 
 `manifest.json` holds SHA-256 hashes of all three binaries and the original
-`metadata.txt`, plus hashes of the original four TSV/metadata files. `verify`
-checks payload lengths, field and width descriptions, endpoints, residue ranges,
-positive automorphism orders, hashes, and basis linkage. `unpack` additionally
-checks that all reconstructed source files match their original hashes exactly.
+`metadata.txt`, plus hashes of the original four TSV/metadata files. A reader
+should check payload lengths, field and width descriptions, endpoints, residue
+ranges, positive automorphism orders, hashes, and basis linkage.
 
-```bash
-python3 tools/representative_archive.py pack SOURCE_RESULT NEW_ARCHIVE_DIRECTORY
-python3 tools/representative_archive.py verify ARCHIVE_DIRECTORY
-python3 tools/representative_archive.py unpack ARCHIVE_DIRECTORY NEW_RESULT_DIRECTORY
-python3 tools/test_representative_archive.py
-```
-
-Writers allocate the complete file before mmap writes, flush and fsync it, then
-rename the temporary file. A manifest is published after all payloads exist.
-Readers use read-only mmap. Output directories must be new, so packing/unpacking
-cannot overwrite preserved results. SHA-256 detects accidental damage, not a
-malicious replacement of both payloads and their manifest.
+The archived files were verified and restored byte-for-byte to the original
+TSV/metadata files before being committed. Future recovery implementations can
+check the reconstructed files against the source hashes in the manifest.
+SHA-256 detects accidental damage, not a malicious replacement of both payloads
+and their manifest.

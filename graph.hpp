@@ -1,5 +1,6 @@
 #pragma once
-#include "IO/File.hpp"
+#include "IO/Text.hpp"
+#include "IO/Serialization.hpp"
 
 #include <array>
 #include <vector>
@@ -68,6 +69,26 @@ Int N_VERTICES,
 					half_edges.fill(Int{1});
 				}
 			}
+
+            static void serialize_header(gc_io::output& out) requires gc_io::Serializable<fieldType> {
+                gc_io::write_header(out,"Graph",{1,N_VERTICES,N_EDGES,N_OUT_HAIR,N_IN_HAIR,static_cast<std::uint64_t>(c),static_cast<std::uint64_t>(d),sizeof(Int)});
+                fieldType::serialize_header(out);
+            }
+            static void deserialize_header(gc_io::input& in) requires gc_io::Deserializable<fieldType> {
+                gc_io::check_header(in,"Graph",{1,N_VERTICES,N_EDGES,N_OUT_HAIR,N_IN_HAIR,static_cast<std::uint64_t>(c),static_cast<std::uint64_t>(d),sizeof(Int)});
+                fieldType::deserialize_header(in);
+            }
+            void serialize_raw(gc_io::output& out) const {
+                static_assert(sizeof(Int)==1);
+                out.write(reinterpret_cast<const char*>(half_edges.data()),half_edges.size());
+            }
+            static ThisGraph deserialize_raw(gc_io::input& in) {
+                ThisGraph result;
+                gc_io::read_bytes(in,result.half_edges.data(),result.half_edges.size());
+                for(auto vertex:result.half_edges)
+                    if(vertex>=N_VERTICES)gc_io::fail("serialized graph endpoint out of range");
+                return result;
+            }
 
 			explicit Graph(const array<Int, SIZE>& arr) : half_edges(arr) {}
 

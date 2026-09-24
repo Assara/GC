@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/File.hpp"
 #include <chrono>
 #include <cstdlib>

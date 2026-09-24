@@ -1,4 +1,4 @@
-#include "IO/Directory.hpp"
+#include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include "IO/Error.hpp"
 #include "GraphGeneration/TriangleSplitCommon.hpp"
@@ -9,37 +9,18 @@ using namespace GraphGeneration::triangle_split_detail;
 std::size_t checked_graphs = 0, checked_splits = 0;
 
 template <int V>
-SplitStageGraph<V> parse(const std::string& line) {
-    if (line.size() != 1 + (V * (V - 1) / 2 + 5) / 6 || line[0] != V + 63)
-        gc_io::fail("bad graph6 dimensions");
-    SplitStageGraph<V> graph;
-    int bit = 0, edges = 0;
-    for (int b = 1; b < V; ++b)
-        for (int a = 0; a < b; ++a, ++bit)
-            if (((line[1 + bit / 6] - 63) >> (5 - bit % 6)) & 1) {
-                assert(edges < graph.N_EDGES_);
-                graph.setEdge(edges++, a, b);
-            }
-    assert(edges == graph.N_EDGES_);
-    return graph;
-}
-
-template <int V>
 void compare(const std::string& reference, const std::string& result) {
     GraphStandardizer<V, V - 1 + loop_number, 0, 0, 0, 0, fieldType> standardizer;
     const auto read = [&](const auto& path, bool grouped) {
-        gc_io::input input(gc_io::join(path, ("graphs_L" + std::to_string(loop_number) + "_V" + std::to_string(V) + ".g6")));
-        if (!input) gc_io::fail("missing test input");
+        const auto file=(gc_io::join(path, "graphs_L" + std::to_string(loop_number) + "_V" + std::to_string(V)) + ".bin");
         std::vector<SplitStageGraph<V>> graphs;
-        for (std::string line; gc_io::getline(input, line);) {
-            auto graph = parse<V>(line);
+        read_graph_file<SplitStageGraph<V>>(file, [&](const auto& graph) {
             if (grouped) {
                 const auto degrees = graph.valence_array();
                 assert(std::is_sorted(degrees.begin(), degrees.end()));
             }
             graphs.push_back(standardizer.standardize_no_sign(graph));
-        }
-        assert(input.eof());
+        });
         std::sort(graphs.begin(), graphs.end(), [](auto& a, auto& b) { return a.half_edges < b.half_edges; });
         for (std::size_t i = 1; i < graphs.size(); ++i)
             assert(graphs[i - 1].half_edges != graphs[i].half_edges);

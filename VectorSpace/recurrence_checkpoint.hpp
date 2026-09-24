@@ -1,8 +1,8 @@
 #pragma once
-#include "mmap_archive.hpp"
+#include "IO/Archive.hpp"
 #include "../types.hpp"
 namespace VectorSpace::block_wiedemann_detail {
-// Solver-specific metadata layered over the reusable mmap archive format.
+// Solver-specific metadata layered over the shared binary archive format.
 class checkpoint_output : public serialization::archive_output {
 public:
     explicit checkpoint_output(const std::filesystem::path& path):archive_output(path) {

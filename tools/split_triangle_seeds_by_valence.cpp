@@ -1,4 +1,5 @@
-#include "IO/Directory.hpp"
+#include "IO/Text.hpp"
+#include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include "IO/Error.hpp"
 #include "GraphGeneration/TriangleSplitCommon.hpp"
@@ -20,7 +21,7 @@ std::string group_name(const ValenceArray& degrees) {
 
 template <int V>
 void write_record(gc_io::output& out, const SplitStageGraph<V>& graph) {
-    out.write(reinterpret_cast<const char*>(graph.half_edges.data()), graph.half_edges.size());
+    write_half_edges(out, graph.half_edges);
 }
 
 // Read bounded batches, even if one parent group is larger than available RAM.
@@ -67,14 +68,9 @@ class Pipeline {
     Groups partition_seeds(const std::string& directory) {
         Groups groups;
         if (!seed_counts_.contains(V)) return groups;
-        gc_io::input input(seed_path(V));
-        if (!input) gc_io::fail("cannot open seed file");
-        std::size_t loaded = 0;
         // Seed sets are small. Keep only group streams, never all seed graphs.
         linear_probe_table<ValenceArray, gc_io::output> streams;
-        for (std::string line; gc_io::getline(input, line);) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            auto graph = read_seed<V>(line);
+        const auto loaded = read_seeds<V>(seed_path(V), [&](const auto& graph) {
             auto degrees = graph.valence_array();
             std::sort(degrees.begin(), degrees.end());
             ValenceArray key(degrees.begin(), degrees.end());
@@ -84,9 +80,8 @@ class Pipeline {
             }
             write_record<V>(it->second, graph);
             ++groups[key];
-            ++loaded;
-        }
-        if (!input.eof() || loaded != seed_counts_.at(V))
+        });
+        if (loaded != seed_counts_.at(V))
             gc_io::fail("seed count does not match counts.tsv");
         for (auto& [key, stream] : streams) stream.close();
         return groups;
@@ -112,7 +107,7 @@ class Pipeline {
         for (const auto& [degrees, count] : seeds) targets.try_emplace(degrees);
 
         gc_io::output graphs;
-        graphs.open(gc_io::join(output_, ("graphs_L" + std::to_string(loop_number) + "_V" + std::to_string(V) + ".g6")));
+        graphs.open(gc_io::join(output_, ("graphs_L" + std::to_string(loop_number) + "_V" + std::to_string(V) + ".bin")));
         Groups completed;
         std::size_t candidates = 0, output_count = 0, stored_count = 0;
         for (const auto& [target, sources] : targets) {
@@ -175,7 +170,7 @@ class Pipeline {
                     if constexpr (V < max_vertices) write_record<V>(stored, graph);
                     ++group_size;
                     if (CutVertexSplitRule<V>(graph).vertex < 0) {
-                        write_graph6<V>(graphs, graph);
+                        write_record<V>(graphs, graph);
                         ++group_output;
                     }
                 }

@@ -1,10 +1,11 @@
 #pragma once
+#include "IO/Text.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <charconv>
 #include <cstdlib>
-#include "IO/Directory.hpp"
+#include "IO/Filesystem.hpp"
 #include <limits>
 #include "IO/Error.hpp"
 #include <string>

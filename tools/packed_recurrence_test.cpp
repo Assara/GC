@@ -21,7 +21,7 @@ void fill(packed_moments<K>& moments,std::size_t end) {
 }
 int main() {
     const auto directory=std::filesystem::path("build")/("checkpoint_test_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    gc_io::filesystem::create_directories(directory);
+    gc_io::create_directories(directory);
     using namespace VectorSpace::serialization;
     assert(crc32c("123456789",9)==0xe3069283U);
     assert(~crc32c_software(~0U,reinterpret_cast<const unsigned char*>("123456789"),9)==0xe3069283U);
@@ -80,7 +80,7 @@ int main() {
     // Damage header metadata, then the checksum, and reject both.
     for(bool metadata:{true,false}) {
         const auto bad=directory/(metadata?"bad_type.bin":"bad_checksum.bin");
-        gc_io::filesystem::copy_file(path,bad);
+        gc_io::copy_file(path,bad);
         {
             std::vector<unsigned char> bytes;
             {gc_io::input file(bad);assert(file);auto data=file.contents();bytes.assign(data.begin(),data.end());}
@@ -120,7 +120,7 @@ int main() {
         config.sequence_capacity=12;config.checkpoint_path=directory/(online?"online.bin":"batch.bin");
         bool exhausted=false;
         exhausted = test_support::fails([&] {auto partial=Solver::from_square_operator(64,apply(resumed_calls),config).nullspace();});
-        assert(exhausted && gc_io::filesystem::exists(config.checkpoint_path));
+        assert(exhausted && gc_io::exists(config.checkpoint_path));
         config.sequence_capacity=140;config.resume_checkpoint=true;
         auto resumed=Solver::from_square_operator(64,apply(resumed_calls),config).nullspace();
         assert(full.complete && resumed.complete && full.basis==resumed.basis);
@@ -135,7 +135,7 @@ int main() {
         bool interrupt=false;
         const auto snapshot=directory/("reconstruction"+std::to_string(stop_attempt));
         auto operation=[&](std::size_t& calls) {return [&calls,&interrupt,&horner_calls,&log,&snapshot,stop_attempt](auto in,auto out,std::size_t b) {
-            if(interrupt && gc_io::filesystem::exists(snapshot.string()+".reconstruction")
+            if(interrupt && gc_io::exists(snapshot.string()+".reconstruction")
                 && log.str().find("nullspace attempt "+std::to_string(stop_attempt)+"/")!=std::string::npos
                 && log.str().find("Horner reconstruction",log.str().find("nullspace attempt "+std::to_string(stop_attempt)+"/"))!=std::string::npos
                 && ++horner_calls==4)gc_io::fail("simulated interruption");
@@ -172,7 +172,7 @@ int main() {
         auto full=make().nullspace();assert(full.complete);
         config.checkpoint_path=directory/(wide?"wide-rank":"square-rank");
         auto rank=make().rank();assert(rank.rank==29 && rank.nullity==3);
-        assert(gc_io::filesystem::exists(config.checkpoint_path.string()+".rank"));
+        assert(gc_io::exists(config.checkpoint_path.string()+".rank"));
         config.resume_checkpoint=true;log.str("");log.clear();
         auto solver=make();auto resumed=solver.nullspace();
         assert(resumed.complete && resumed.basis==full.basis);

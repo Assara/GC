@@ -1,4 +1,5 @@
-#include "IO/Directory.hpp"
+#include "IO/Text.hpp"
+#include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include "IO/Error.hpp"
 #include "GraphGeneration/TriangleSplitCommon.hpp"
@@ -22,21 +23,15 @@ class Pipeline {
         auto last_progress = started;
         std::size_t loaded = 0;
         if (seed_counts_.contains(V)) {
-            gc_io::input input(seed_path(V));
-            if (!input) gc_io::fail("cannot open seed file");
-            for (std::string line; gc_io::getline(input, line);) {
-                if (!line.empty() && line.back() == '\r') line.pop_back();
-                stage.add(read_seed<V>(line));
-                ++loaded;
-            }
-            if (!input.eof() || loaded != seed_counts_.at(V))
+            loaded = read_seeds<V>(seed_path(V), [&](const auto& graph) { stage.add(graph); });
+            if (loaded != seed_counts_.at(V))
                 gc_io::fail("seed file count does not match counts.tsv");
         }
         auto parents = stage.take_sorted();
         std::cout << "Starting L=" << loop_number << " V=" << V
                   << " seeds=" << loaded << " graphs=" << parents.size() << std::endl;
         gc_io::output graphs(gc_io::join(output_, ("graphs_L" + std::to_string(loop_number)
-            + "_V" + std::to_string(V) + ".g6")));
+            + "_V" + std::to_string(V) + ".bin")));
         std::size_t output_count = 0;
         Stage<V + 1> next;
         if constexpr (V < max_vertices) {
@@ -111,7 +106,7 @@ class Pipeline {
 
             for (std::size_t i = 0; i < parents.size(); ++i) {
                 if (!output_flags[i]) continue;
-                write_graph6<V>(graphs, parents[i]);
+                GraphGeneration::write_half_edges(graphs, parents[i].half_edges);
                 ++output_count;
             }
         } else
@@ -120,7 +115,7 @@ class Pipeline {
             std::size_t processed = 0;
             for (const auto& graph : parents) {
                 if (expand(graph, next)) {
-                    write_graph6<V>(graphs, graph);
+                    GraphGeneration::write_half_edges(graphs, graph.half_edges);
                     ++output_count;
                 }
                 ++processed;

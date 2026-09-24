@@ -1,10 +1,11 @@
 #pragma once
-#include "IO/File.hpp"
+#include "IO/Text.hpp"
+#include "GraphGeneration/GraphFiles.hpp"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include "IO/Directory.hpp"
+#include "IO/Filesystem.hpp"
 #include <iostream>
 #include <limits>
 #include "LinearProbeTable.hpp"
@@ -27,7 +28,7 @@ class UnrestrictedTriangleSeedGenerator {
     // A triangle attached at one vertex adds two vertices and one loop.
     static constexpr int max_vertices = 2 * max_loop + 1;
     static_assert(max_loop >= 1);
-    static_assert(max_vertices <= 62); // Single-byte graph6 vertex count.
+    static_assert(max_vertices <= 62); // Current graph standardizer vertex limit.
     static_assert(6 * max_loop <= std::numeric_limits<Int>::max());
 
     using Edges = std::vector<Int>; // Consecutive endpoint pairs.
@@ -48,22 +49,6 @@ class UnrestrictedTriangleSeedGenerator {
         for (int v = 0; v < vertices; ++v)
             if (degrees[v] == 2) ++count;
         return count;
-    }
-
-    static void write_graph6(gc_io::output& out, int vertices, const Edges& edges) {
-        const auto adjacent = adjacency(vertices, edges);
-        out.put(static_cast<char>(vertices + 63));
-        int value = 0, bits = 0;
-        for (int b = 1; b < vertices; ++b)
-            for (int a = 0; a < b; ++a) {
-                value = (value << 1) | adjacent[a][b];
-                if (++bits == 6) {
-                    out.put(static_cast<char>(value + 63));
-                    value = bits = 0;
-                }
-            }
-        if (bits) out.put(static_cast<char>((value << (6 - bits)) + 63));
-        out.put('\n');
     }
 
     using StoredGraph = GraphGeneration::TriangleGraphEntry<max_loop>;
@@ -137,7 +122,7 @@ public:
             std::cout << "Starting L=" << loop << " V=" << vertices
                       << " graphs=" << bucket.graphs.size() << std::endl;
             const auto stage_start = std::chrono::steady_clock::now();
-            const std::string suffix = "_L" + std::to_string(loop) + "_V" + std::to_string(vertices) + ".g6";
+            const std::string suffix = "_L" + std::to_string(loop) + "_V" + std::to_string(vertices) + ".bin";
             gc_io::output all(gc_io::join(directory, ("triangles" + suffix)));
             gc_io::output seeds(gc_io::join(directory, ("seeds" + suffix)));
             std::size_t seed_count = 0, processed = 0;
@@ -146,11 +131,11 @@ public:
                 if (entry.empty()) continue;
                 const Edges canonical(entry.canonical.begin(),
                                       entry.canonical.begin() + entry.endpoint_count);
-                write_graph6(all, vertices, canonical);
+                write_half_edges(all, canonical);
                 std::vector<int> degrees(vertices);
                 for (Int v : canonical) ++degrees[v];
                 if (std::ranges::all_of(degrees, [](int d) { return d >= 3; })) {
-                    write_graph6(seeds, vertices, canonical);
+                    write_half_edges(seeds, canonical);
                     ++seed_count;
                 }
                 if (loop < max_loop) expand(vertices, canonical);

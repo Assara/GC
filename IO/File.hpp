@@ -1,19 +1,18 @@
 #pragma once
 #include "Error.hpp"
-#include <algorithm>
 #include <cerrno>
-#include <charconv>
+#include <cstdio>
+#include <cstdint>
 #include <cstring>
 #include <fcntl.h>
-#include <limits>
 #include <string>
 #include <string_view>
-#include <sys/mman.h>
+#include <memory>
+#include <limits>
+#include <algorithm>
 #include <sys/stat.h>
-#include <type_traits>
 #include <unistd.h>
 #include <utility>
-#include <vector>
 
 namespace gc_io {
 inline const char *path_data(const char *path) { return path; }
@@ -22,223 +21,106 @@ template <class Path> const char *path_data(const Path &path) { return path.c_st
     fail(std::string(operation) + ": " + std::strerror(errno));
 }
 
-// Parsing is explicit and never uses the exception-throwing stoi/stoul family.
-template <class T> bool parse(std::string_view text, T &value) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' ||
-                             text.front() == '\r'))
-        text.remove_prefix(1);
-    if (!text.empty() && text.front() == '+')
-        text.remove_prefix(1);
-    if (text.empty())
-        return false;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    return error == std::errc{} && end == text.data() + text.size();
-}
-template <class T> T number(std::string_view text, std::size_t *consumed = nullptr) {
-    const auto original = text.size();
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
-        text.remove_prefix(1);
-    if (!text.empty() && text.front() == '+')
-        text.remove_prefix(1);
-    if (text.empty())
-        fail("empty numeric input");
-    T value{};
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc{} || (!consumed && end != text.data() + text.size()))
-        fail("invalid numeric input: " + std::string(text));
-    if (consumed)
-        *consumed = original - text.size() + std::size_t(end - text.data());
-    return value;
-}
-class tokens {
-    std::string_view remaining_;
-
-  public:
-    explicit tokens(std::string_view text) : remaining_(text) {}
-    std::string_view next() {
-        const auto start = remaining_.find_first_not_of(" \t\r\n");
-        if (start == std::string_view::npos) {
-            remaining_ = {};
-            return {};
-        }
-        remaining_.remove_prefix(start);
-        const auto end = remaining_.find_first_of(" \t\r\n");
-        auto result = remaining_.substr(0, end);
-        remaining_.remove_prefix(result.size());
-        return result;
-    }
-    template <class... T> bool read(T &...value) { return (parse(next(), value) && ...); }
-};
-
-template <class Field> bool parse_field(std::string_view text, Field &value) {
-    if constexpr (requires { Field::parse_text(text, value); })
-        return Field::parse_text(text, value);
-    else {
-        long long number = 0;
-        if (!parse(text, number))
-            return false;
-        value = Field{number};
-        return true;
-    }
-}
-
-// Plain text formatting shared by small metadata and mapped file output.
-template <class Destination, class T> void append_one(Destination &out, const T &value) {
-    if constexpr (std::is_same_v<T, char>)
-        out.write(&value, 1);
-    else if constexpr (std::is_convertible_v<T, std::string_view>) {
-        std::string_view text(value);
-        out.write(text.data(), text.size());
-    } else if constexpr (std::is_same_v<T, bool>) {
-        const char c = value ? '1' : '0';
-        out.write(&c, 1);
-    } else if constexpr (std::is_arithmetic_v<T>) {
-        char buffer[128];
-        auto result = [&] {
-            if constexpr (std::is_floating_point_v<T>) {
-                int precision = -1;
-                if constexpr (requires { out.fixed_precision(); })
-                    precision = out.fixed_precision();
-                return std::to_chars(buffer, buffer + sizeof(buffer), value,
-                                     precision < 0 ? std::chars_format::general
-                                                   : std::chars_format::fixed,
-                                     precision < 0 ? 6 : precision);
-            } else
-                return std::to_chars(buffer, buffer + sizeof(buffer), value);
-        }();
-        if (result.ec != std::errc{})
-            fail("numeric formatting failed");
-        out.write(buffer, result.ptr - buffer);
-    } else if constexpr (requires {
-                             value.numerator();
-                             value.denominator();
-                         }) {
-        append_one(out, value.numerator().template convert_to<std::string>());
-        if (value.denominator() != 1) {
-            append_one(out, '/');
-            append_one(out, value.denominator().template convert_to<std::string>());
-        }
-    } else if constexpr (requires { value.value(); })
-        append_one(out, value.value());
-    else
-        static_assert(sizeof(T) == 0, "unsupported text output type");
-}
-class text {
-    std::string data_;
-
-  public:
-    void write(const char *data, std::size_t size) { data_.append(data, size); }
-    template <class... T> void append(const T &...value) { (append_one(*this, value), ...); }
-    const std::string &str() const { return data_; }
-};
-
-// Read-only mapping with a checked cursor. Empty files are valid inputs.
+// Small reads share a lazy 64 KiB buffer. Large reads go directly into the
+// destination. Input files must not be modified while a reader is using them.
 class input {
     int fd_ = -1;
-    const char *data_ = nullptr;
+    mutable std::unique_ptr<char[]> data_, buffer_;
+    static constexpr std::size_t buffer_capacity = 64 * 1024;
+    mutable std::size_t buffer_offset_ = 0, buffer_size_ = 0;
     std::size_t size_ = 0, position_ = 0;
     bool failed_ = false, eof_ = false;
-
+    void read_direct(void *destination, std::size_t count, std::size_t offset) const {
+        auto *bytes = static_cast<char *>(destination);
+        while (count) {
+            const auto chunk = std::min(count,
+                static_cast<std::size_t>(std::numeric_limits<ssize_t>::max()));
+            const auto n = ::pread(fd_, bytes, chunk, static_cast<off_t>(offset));
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                system_error("read input");
+            }
+            if (!n) fail("input file truncated during read");
+            bytes += n; offset += n; count -= n;
+        }
+    }
   public:
     template <class Path> explicit input(const Path &path) {
         fd_ = ::open(path_data(path), O_RDONLY);
-        if (fd_ < 0) {
-            failed_ = true;
-            return;
-        }
+        if (fd_ < 0) { failed_ = true; return; }
         struct stat info{};
-        if (::fstat(fd_, &info) || info.st_size < 0)
-            system_error("stat input");
+        if (::fstat(fd_, &info)) system_error("stat input");
+        if (info.st_size < 0 || static_cast<std::uintmax_t>(info.st_size) >
+                                    std::numeric_limits<std::size_t>::max())
+            fail("input file too large");
         size_ = static_cast<std::size_t>(info.st_size);
-        if (size_) {
-            auto *p = ::mmap(nullptr, size_, PROT_READ, MAP_PRIVATE, fd_, 0);
-            if (p == MAP_FAILED)
-                system_error("map input");
-            data_ = static_cast<const char *>(p);
-        }
     }
     input(const input &) = delete;
-    ~input() {
-        if (data_)
-            ::munmap(const_cast<char *>(data_), size_);
-        if (fd_ >= 0)
-            ::close(fd_);
-    }
+    ~input() { if (fd_ >= 0) ::close(fd_); }
     explicit operator bool() const { return !failed_; }
     bool eof() const { return eof_; }
     bool bad() const { return fd_ < 0; }
     std::size_t size() const { return size_; }
+    void read_at(void *destination, std::size_t count, std::size_t offset) const {
+        if (fd_ < 0) fail("reading unopened input file");
+        if (offset > size_ || count > size_ - offset) fail("input read out of range");
+        if (count >= buffer_capacity) {
+            read_direct(destination, count, offset);
+            return;
+        }
+        auto *bytes = static_cast<char *>(destination);
+        while (count) {
+            if (offset < buffer_offset_ || offset - buffer_offset_ >= buffer_size_) {
+                if (!buffer_) buffer_ = std::make_unique_for_overwrite<char[]>(buffer_capacity);
+                buffer_offset_ = offset;
+                buffer_size_ = std::min(buffer_capacity, size_ - offset);
+                read_direct(buffer_.get(), buffer_size_, offset);
+            }
+            const auto available = std::min(count, buffer_size_ - (offset - buffer_offset_));
+            std::memcpy(bytes, buffer_.get() + (offset - buffer_offset_), available);
+            bytes += available; offset += available; count -= available;
+        }
+    }
     std::string_view contents() const {
-        return size_ ? std::string_view(data_, size_) : std::string_view{};
+        if (!size_) return {};
+        if (!data_) {
+            data_ = std::make_unique_for_overwrite<char[]>(size_);
+            read_direct(data_.get(), size_, 0);
+        }
+        return {data_.get(), size_};
     }
     input &read(char *destination, std::size_t count) {
         if (failed_ || count > size_ - position_) {
-            failed_ = true;
-            eof_ = fd_ >= 0;
-            return *this;
+            failed_ = true; eof_ = fd_ >= 0; return *this;
         }
-        if (count)
-            std::memcpy(destination, data_ + position_, count);
+        read_at(destination, count, position_);
         position_ += count;
         return *this;
     }
     int peek() {
-        if (position_ == size_) {
-            eof_ = true;
-            return -1;
-        }
-        return static_cast<unsigned char>(data_[position_]);
+        if (position_ == size_) { eof_ = true; return -1; }
+        unsigned char byte;
+        read_at(&byte, 1, position_);
+        return byte;
     }
     bool line(std::string &result) {
-        if (failed_ || position_ == size_) {
-            eof_ = fd_ >= 0;
-            return false;
-        }
-        auto start = position_;
-        while (position_ < size_ && data_[position_] != '\n')
-            ++position_;
-        result.assign(data_ + start, position_ - start);
-        if (position_ < size_)
-            ++position_;
+        if (failed_ || position_ == size_) { eof_ = fd_ >= 0; return false; }
+        const auto data = contents();
+        const auto start = position_;
+        while (position_ < size_ && data[position_] != '\n') ++position_;
+        result.assign(data.data() + start, position_ - start);
+        if (position_ < size_) ++position_;
         return true;
     }
 };
 inline bool getline(input &in, std::string &line) { return in.line(line); }
 
-// A growing MAP_SHARED file. Capacity is disk-backed, not a second RAM buffer.
-// close/flush remove unused capacity so the external byte encoding is unchanged.
+// Buffered byte output. Large writes bypass the small stdio buffer; no mapping
+// growth or disk synchronization is needed for ordinary generated files.
 class output {
-    int fd_ = -1;
-    char *data_ = nullptr;
-    std::size_t capacity_ = 0, position_ = 0, size_ = 0;
+    FILE *file_ = nullptr;
     bool failed_ = false;
     int fixed_precision_ = -1;
-    void reserve(std::size_t needed) {
-        if (needed <= capacity_)
-            return;
-        if (needed > std::size_t(std::numeric_limits<off_t>::max()))
-            fail("output file too large");
-        std::size_t next = std::max(
-            needed, capacity_ && capacity_ <= std::size_t(std::numeric_limits<off_t>::max()) / 2
-                        ? capacity_ * 2
-                        : std::size_t(65536));
-        if (data_ && ::munmap(data_, capacity_))
-            system_error("unmap output");
-        data_ = nullptr;
-        capacity_ = 0;
-        if (::ftruncate(fd_, next))
-            system_error("size output");
-        const int error = ::posix_fallocate(fd_, 0, next);
-        if (error && error != EOPNOTSUPP && error != ENOSYS && error != EINVAL) {
-            errno = error;
-            system_error("reserve output disk space");
-        }
-        auto *p = ::mmap(nullptr, next, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, 0);
-        if (p == MAP_FAILED)
-            system_error("map output");
-        data_ = static_cast<char *>(p);
-        capacity_ = next;
-    }
 
   public:
     output() = default;
@@ -246,63 +128,59 @@ class output {
     output(const output &) = delete;
     output &operator=(const output &) = delete;
     output(output &&other) noexcept
-        : fd_(std::exchange(other.fd_, -1)), data_(std::exchange(other.data_, nullptr)),
-          capacity_(std::exchange(other.capacity_, 0)), position_(other.position_),
-          size_(other.size_), failed_(other.failed_), fixed_precision_(other.fixed_precision_) {}
+        : file_(std::exchange(other.file_, nullptr)), failed_(other.failed_),
+          fixed_precision_(other.fixed_precision_) {}
     ~output() { close(); }
     template <class Path> void open(const Path &path) {
         close();
-        position_ = size_ = 0;
-        fd_ = ::open(path_data(path), O_RDWR | O_CREAT | O_TRUNC, 0600);
-        failed_ = fd_ < 0;
+        const int fd = ::open(path_data(path), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        failed_ = fd < 0;
+        if (failed_) return;
+        file_ = ::fdopen(fd, "wb");
+        if (!file_) {
+            const int error = errno;
+            ::close(fd);
+            errno = error;
+            system_error("open output");
+        }
     }
     explicit operator bool() const { return !failed_; }
     void write(const char *bytes, std::size_t count) {
-        if (fd_ < 0)
-            fail("writing unopened output file");
-        if (count > std::numeric_limits<std::size_t>::max() - position_)
-            fail("output size overflow");
-        if (!count)
-            return;
-        reserve(position_ + count);
-        std::memcpy(data_ + position_, bytes, count);
-        position_ += count;
-        size_ = std::max(size_, position_);
+        if (!file_) fail("writing unopened output file");
+        if (count && std::fwrite(bytes, 1, count, file_) != count)
+            system_error("write output");
     }
     void put(char c) { write(&c, 1); }
-    void fixed_precision(int digits) {
-        if (digits < 0 || digits > 18)
-            fail("invalid decimal precision");
-        fixed_precision_ = digits;
-    }
+    // Text adapters are defined separately in Text.hpp.
+    void fixed_precision(int digits);
     int fixed_precision() const { return fixed_precision_; }
-    template <class... T> void append(const T &...values) { (append_one(*this, values), ...); }
-    std::size_t tellp() const { return position_; }
+    template <class... T> void append(const T &...values);
+    std::size_t tellp() const {
+        if (!file_) fail("position of unopened output file");
+        const auto offset = ::ftello(file_);
+        if (offset < 0) system_error("output position");
+        return static_cast<std::size_t>(offset);
+    }
     void seekp(std::size_t offset) {
-        if (offset > size_)
+        if (!file_) fail("seeking unopened output file");
+        flush();
+        struct stat info{};
+        if (::fstat(::fileno(file_), &info)) system_error("stat output");
+        if (offset > static_cast<std::size_t>(info.st_size))
             fail("output seek out of range");
-        position_ = offset;
+        if (::fseeko(file_, static_cast<off_t>(offset), SEEK_SET))
+            system_error("seek output");
     }
     void flush() {
-        if (fd_ < 0)
-            return;
-        if (data_) {
-            if (::msync(data_, capacity_, MS_SYNC))
-                system_error("flush output");
-            if (::munmap(data_, capacity_))
-                system_error("unmap output");
-            data_ = nullptr;
-            capacity_ = 0;
-        }
-        if (::ftruncate(fd_, size_) || ::fsync(fd_))
-            system_error("flush output file");
+        if (file_ && std::fflush(file_)) system_error("flush output");
+    }
+    // Call explicitly when durable storage is required before publishing a file.
+    void sync() {
+        flush();
+        if (file_ && ::fsync(::fileno(file_))) system_error("sync output");
     }
     void close() {
-        if (fd_ < 0)
-            return;
-        flush();
-        const int fd = std::exchange(fd_, -1);
-        if (::close(fd))
+        if (file_ && std::fclose(std::exchange(file_, nullptr)))
             system_error("close output");
     }
 };

@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include <filesystem>
@@ -24,7 +25,7 @@ int main() {
     gamma.standardize_all();
     gamma.sort_elements();
 
-    gc_io::filesystem::create_directories("/home/assar/Projects/GC/output/classes");
+    gc_io::create_directories("/home/assar/Projects/GC/output/classes");
     gc_io::output out(kOutputPath);
     if (!out) {
         std::cerr << "failed to open output file: " << kOutputPath << std::endl;

@@ -1,3 +1,4 @@
+#include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 #include <filesystem>
@@ -22,7 +23,7 @@ int run_for_file(const std::filesystem::path& input_path, const std::filesystem:
 	}
 
 	if (output_path.has_parent_path()) {
-		gc_io::filesystem::create_directories(output_path.parent_path());
+		gc_io::create_directories(output_path.parent_path());
 	}
 	gc_io::output out(output_path);
 	if (!out) {

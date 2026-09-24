@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/Text.hpp"
 #include "IO/Filesystem.hpp"
 #include "IO/File.hpp"
 
@@ -126,7 +127,7 @@ class GraphVisualizer {
 			const std::string& prefix,
 			const Options& options
 		) {
-			gc_io::filesystem::create_directories(output_dir);
+			gc_io::create_directories(output_dir);
 
 			std::size_t index = 0;
 			for (const auto& be : lincomb) {

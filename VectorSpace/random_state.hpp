@@ -1,4 +1,5 @@
 #pragma once
+#include "IO/Text.hpp"
 #include "IO/File.hpp"
 #include <array>
 #include <cstdint>

@@ -1,5 +1,5 @@
 #pragma once
-#include "IO/File.hpp"
+#include "GraphGeneration/GraphFiles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,7 +13,7 @@
 #include "graph.hpp"
 #include "VectorSpace/Field.hpp"
 #include "VectorSpace/OwnedArray.hpp"
-#include "VectorSpace/mmap_archive.hpp"
+#include "IO/Archive.hpp"
 #include "GraphGeneration/CutVertexSplitRule.hpp"
 
 namespace GraphHomology {
@@ -126,7 +126,7 @@ struct EnumeratedBasis {
         if (it == graphs.end() || it->half_edges != graph.half_edges)
             gc_io::fail("nonzero contraction missing from target basis at L="
                 + std::to_string(L) + " V=" + std::to_string(V)
-                + (G(graph).has_double_edge() ? " (parallel-edge graph; simple graph6 basis is not closed)" : ""));
+                + (G(graph).has_double_edge() ? " (parallel-edge graph; simple graph basis is not closed)" : ""));
         return static_cast<std::uint32_t>(it - graphs.begin());
     }
 
@@ -134,33 +134,17 @@ struct EnumeratedBasis {
         EnumeratedBasis result;
         // Adjacent chain groups beyond the simple minimum-degree-three range are zero.
         if constexpr (2 * G::N_EDGES_ < 3 * V || G::N_EDGES_ > V * (V - 1) / 2) return result;
-        auto path = directory / ("graphs_L" + std::to_string(L) + "_V" + std::to_string(V) + ".g6");
-        gc_io::input input(path);
-        if (!input) gc_io::fail("cannot open basis input: " + path.string());
-        for (std::string line; gc_io::getline(input, line);) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.size() != 1 + (V * (V - 1) / 2 + 5) / 6 || line[0] != V + 63
-                || std::ranges::any_of(line, [](unsigned char c) { return c < 63 || c > 126; }))
-                gc_io::fail("invalid graph6 record in " + path.string());
-            G graph;
-            int bit = 0, edge = 0;
-            for (int b = 1; b < V; ++b)
-                for (int a = 0; a < b; ++a, ++bit)
-                    if (((line[1 + bit / 6] - 63) >> (5 - bit % 6)) & 1) {
-                        if (edge == G::N_EDGES_) gc_io::fail("wrong graph loop number");
-                        graph.setEdge(edge++, a, b);
-                    }
-            if (edge != G::N_EDGES_) gc_io::fail("wrong graph loop number");
+        auto path = ((directory / ("graphs_L" + std::to_string(L) + "_V" + std::to_string(V))).string() + ".bin");
+        GraphGeneration::read_graph_file<G>(path, [&](const G& graph) {
             if (std::ranges::any_of(graph.valence_array(), [](Int d) { return d < 3; })
                 || GraphGeneration::CutVertexSplitRule<V>(graph).vertex >= 0)
                 gc_io::fail("expected minimum-degree-three cut-free input graphs");
             typename G::Basis canonical(graph);
             G::std(canonical);
             ++result.input_graphs;
-            if (canonical.getCoefficient() == fieldType{0}) { ++result.zero_graphs; continue; }
+            if (canonical.getCoefficient() == fieldType{0}) { ++result.zero_graphs; return; }
             result.graphs.push_back(canonical.getValue());
-        }
-        if (!input.eof()) gc_io::fail("failed reading basis input");
+        });
         std::sort(result.graphs.begin(), result.graphs.end(),
             [](const G& a, const G& b) { return a.half_edges < b.half_edges; });
         for (std::size_t i = 1; i < result.graphs.size(); ++i)
