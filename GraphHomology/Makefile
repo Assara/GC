@@ -2,11 +2,20 @@
 CXX ?= g++
 HOMOLOGY_LOOP ?= 6
 HOMOLOGY_VERTICES ?= 8
-HOMOLOGY_FLAGS ?= -std=c++23 -O1 -fopenmp -I. -IVectorSpace
+HOMOLOGY_FLAGS ?= -std=c++23 -fno-exceptions -O1 -fopenmp -I. -IVectorSpace
 BINARY := build/contraction_matrices_L$(HOMOLOGY_LOOP)_V$(HOMOLOGY_VERTICES)
-HEADERS := VectorSpace/divide_conquer_generator.hpp VectorSpace/recurrence_sequence.hpp VectorSpace/reconstruction_state.hpp VectorSpace/mmap_archive.hpp VectorSpace/packed_recurrence.hpp VectorSpace/recurrence_checkpoint.hpp GraphHomology/NaturalRepresentatives.hpp GraphHomology/NaturalComposition.hpp GraphHomology/NaturalAdjoint.hpp VectorSpace/OwnedArray.hpp VectorSpace/packed_projection.hpp VectorSpace/sparse_transpose.hpp timer_accum.hpp VectorSpace/sparse_block.hpp GraphHomology/StackedContraction.hpp VectorSpace/block_wiedemann.hpp VectorSpace/block_minimal_generator.hpp VectorSpace/Field.hpp VectorSpace/sparse_rank.hpp VectorSpace/compressed_sparse_matrix.hpp VectorSpace/lil_matrix.hpp VectorSpace/LinComb.hpp VectorSpace/BasisElement.hpp $(wildcard Z*.hpp) GraphHomology/ContractionMatrices.hpp graph.hpp GraphStandardizer.hpp GraphGeneration/CutVertexSplitRule.hpp types.hpp permutation.hpp CombinatorialUtils.hpp graph_hash.hpp
+HEADERS := $(wildcard IO/*.hpp) LinearProbeTable.hpp tests/ProcessChecks.hpp VectorSpace/random_state.hpp  VectorSpace/divide_conquer_generator.hpp VectorSpace/recurrence_sequence.hpp VectorSpace/reconstruction_state.hpp VectorSpace/mmap_archive.hpp VectorSpace/packed_recurrence.hpp VectorSpace/recurrence_checkpoint.hpp GraphHomology/NaturalRepresentatives.hpp GraphHomology/NaturalComposition.hpp GraphHomology/NaturalAdjoint.hpp VectorSpace/OwnedArray.hpp VectorSpace/packed_projection.hpp VectorSpace/sparse_transpose.hpp timer_accum.hpp VectorSpace/sparse_block.hpp GraphHomology/StackedContraction.hpp VectorSpace/block_wiedemann.hpp VectorSpace/block_minimal_generator.hpp VectorSpace/Field.hpp VectorSpace/sparse_rank.hpp VectorSpace/compressed_sparse_matrix.hpp VectorSpace/lil_matrix.hpp VectorSpace/LinComb.hpp VectorSpace/BasisElement.hpp $(wildcard Z*.hpp) GraphHomology/ContractionMatrices.hpp graph.hpp GraphStandardizer.hpp GraphGeneration/CutVertexSplitRule.hpp types.hpp permutation.hpp CombinatorialUtils.hpp graph_hash.hpp
 .PHONY: all
 all: $(BINARY)
+
+build/bracket_l5_w9: tools/bracket_l5_w9.cpp coalgebra_utils.hpp examplegraphs.hpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(HOMOLOGY_FLAGS) $< -o $@
+
+build/trivalent_insertion_test: tools/trivalent_insertion_test.cpp coalgebra_utils.hpp examplegraphs.hpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(HOMOLOGY_FLAGS) $< -o $@
+
 $(BINARY): tools/build_contraction_matrices.cpp $(HEADERS)
 	@mkdir -p build
 	$(CXX) $(HOMOLOGY_FLAGS) -DGC_HOMOLOGY_LOOP=$(HOMOLOGY_LOOP) -DGC_HOMOLOGY_VERTICES=$(HOMOLOGY_VERTICES) $< -o $@

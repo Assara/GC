@@ -335,15 +335,10 @@ VectorSpace::LinComb<
 // `outer_vertex` of `outer`, and sum over all functions from the incident
 // half-edges to the vertex set of `inner`. This drops the low-valence
 // restriction on the composed graph.
-template <typename OuterGraph, typename InnerGraph>
-VectorSpace::LinComb<
-	GraInsertLowValentGraph<OuterGraph, InnerGraph>,
-	typename OuterGraph::Field
-> gra_insert_vertex_unrestricted_raw(
-	const OuterGraph& outer,
-	Int outer_vertex,
-	const InnerGraph& inner,
-	typename OuterGraph::Field coefficient = typename OuterGraph::Field{1}
+template <typename OuterGraph, typename InnerGraph, typename Emit>
+void for_each_gra_insertion(
+ const OuterGraph& outer, Int outer_vertex, const InnerGraph& inner,
+ typename OuterGraph::Field coefficient, unsigned minimum_valence, Emit&& emit
 ) {
 	static_assert(OuterGraph::N_HAIR == 0 && InnerGraph::N_HAIR == 0,
 		"gra_insert_vertex_unrestricted_raw currently only supports hairless graphs");
@@ -356,28 +351,36 @@ VectorSpace::LinComb<
 
 	using Field = typename OuterGraph::Field;
 	using ResultGraph = GraInsertLowValentGraph<OuterGraph, InnerGraph>;
-	using ResultLinComb = VectorSpace::LinComb<ResultGraph, Field>;
 
-	ResultLinComb result;
 	if (coefficient == Field{0}) {
-		return result;
+		return;
 	}
 
 	if (outer_vertex >= OuterGraph::N_VERTICES_) {
-		return result;
+		return;
 	}
 
 	auto incident_half_edges = outer.adjacent(outer_vertex);
 	if (incident_half_edges.empty()) {
-		return result;
+		return;
 	}
 	std::sort(incident_half_edges.begin(), incident_half_edges.end());
 
-	bigInt reserve_count = 1;
-	for (std::size_t i = 0; i < incident_half_edges.size(); ++i) {
-		reserve_count *= InnerGraph::N_VERTICES_;
+	// Untouched outer vertices cannot gain valence. Inner vertices must receive
+	// enough incident half-edges before we construct any composed graph.
+	std::array<unsigned, InnerGraph::N_VERTICES_> deficit{};
+	std::size_t missing = 0;
+	if (minimum_valence) {
+		const auto outer_valences = outer.valence_array();
+		for (Int v = 0; v < OuterGraph::N_VERTICES_; ++v)
+			if (v != outer_vertex && outer_valences[v] < minimum_valence) return;
+		const auto inner_valences = inner.valence_array();
+		for (Int v = 0; v < InnerGraph::N_VERTICES_; ++v) {
+			deficit[v] = inner_valences[v] < minimum_valence ? minimum_valence-inner_valences[v] : 0;
+			missing += deficit[v];
+		}
+		if (missing > incident_half_edges.size()) return;
 	}
-	result.reserve(reserve_count);
 
 	std::vector<Int> chosen_targets;
 	chosen_targets.reserve(incident_half_edges.size());
@@ -426,16 +429,19 @@ VectorSpace::LinComb<
 			);
 		}
 
-		result.append_in_basis_order(composed, coefficient);
+		emit(composed, coefficient);
 	};
 
 	const auto backtrack = [&](auto&& self) -> void {
+		if (missing > incident_half_edges.size()-chosen_targets.size()) return;
 		if (chosen_targets.size() == incident_half_edges.size()) {
 			append_insertion(chosen_targets);
 			return;
 		}
 
 		for (Int inner_vertex = 0; inner_vertex < InnerGraph::N_VERTICES_; ++inner_vertex) {
+			const bool fills_deficit = deficit[inner_vertex] != 0;
+			if (fills_deficit) { --deficit[inner_vertex]; --missing; }
 			chosen_targets.push_back(
 				detail::relabel_inner_vertex_after_insertion<InnerGraph>(
 					inner_vertex,
@@ -444,12 +450,27 @@ VectorSpace::LinComb<
 			);
 			self(self);
 			chosen_targets.pop_back();
+			if (fills_deficit) { ++deficit[inner_vertex]; ++missing; }
 		}
 	};
 
 	backtrack(backtrack);
 
-	return result;
+	return;
+}
+
+
+template <typename OuterGraph, typename InnerGraph>
+auto gra_insert_vertex_unrestricted_raw(
+ const OuterGraph& outer, Int outer_vertex, const InnerGraph& inner,
+ typename OuterGraph::Field coefficient = typename OuterGraph::Field{1},
+ unsigned minimum_valence = 0
+) {
+ using ResultGraph = GraInsertLowValentGraph<OuterGraph, InnerGraph>;
+ VectorSpace::LinComb<ResultGraph, typename OuterGraph::Field> result;
+ for_each_gra_insertion(outer, outer_vertex, inner, coefficient, minimum_valence,
+  [&](const auto& graph, auto value) { result.append_in_basis_order(graph, value); });
+ return result;
 }
 
 template <typename OuterGraph, typename InnerGraph>
@@ -498,6 +519,18 @@ VectorSpace::LinComb<
 		coefficient
 	);
 
+	result.standardize_and_sort();
+	return result;
+}
+
+// Project to the at-least-trivalent quotient during assignment generation.
+// In particular, inserting a cycle requires a surjection onto its vertices.
+template <typename OuterGraph, typename InnerGraph>
+auto gra_insert_vertex_trivalent(
+	const OuterGraph& outer, Int vertex, const InnerGraph& inner,
+	typename OuterGraph::Field coefficient = typename OuterGraph::Field{1}
+) {
+	auto result = gra_insert_vertex_unrestricted_raw(outer, vertex, inner, coefficient, 3);
 	result.standardize_and_sort();
 	return result;
 }
