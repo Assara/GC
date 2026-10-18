@@ -1,0 +1,7 @@
+integer_cycle=1
+independent_parent_enumeration=1
+terms=5
+field=32783
+rank=141
+augmented_rank=142
+nonboundary=1

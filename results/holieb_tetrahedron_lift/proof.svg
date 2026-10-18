@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="595pt" height="842pt" viewBox="0 0 595 842">
+<rect width="595" height="842" fill="white"/>
+<text x="30" y="40" font-family="DejaVu Sans" font-size="19" fill="#192939" font-weight="bold">Why it is a cycle, and why it is nontrivial</text>
+<text x="30" y="70" font-family="DejaVu Sans" font-size="11" fill="#192939" font-weight="normal">Only the unique four-valent vertex in each Gᵢ can split.</text>
+<text x="30" y="90" font-family="DejaVu Sans" font-size="11" fill="#192939" font-weight="normal">Its admissible splits give the following signed coefficients:</text>
+<text x="38" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">Target</text>
+<text x="150" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">dG₁</text>
+<text x="215" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">dG₂</text>
+<text x="280" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">dG₃</text>
+<text x="345" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">dG₄</text>
+<text x="410" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">dG₅</text>
+<text x="480" y="124" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">dz</text>
+<text x="38" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H1</text>
+<text x="150" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="215" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="280" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="345" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="410" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-3</text>
+<text x="480" y="150" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H2</text>
+<text x="150" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="215" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="280" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="345" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="410" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="174" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H3</text>
+<text x="150" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="215" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="280" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="345" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="410" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="198" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H4</text>
+<text x="150" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="215" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="280" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="345" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="410" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="222" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H5</text>
+<text x="150" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="215" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="280" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="345" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="410" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="246" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H6</text>
+<text x="150" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="215" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="280" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="345" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="410" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="270" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H7</text>
+<text x="150" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="215" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="280" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="345" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="410" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="294" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="38" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">H8</text>
+<text x="150" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="215" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">1</text>
+<text x="280" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="345" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">-1</text>
+<text x="410" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="480" y="318" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="normal">0</text>
+<text x="30" y="367" font-family="DejaVu Sans" font-size="13" fill="#192939" font-weight="bold">d(G₁ + G₂ + G₃ + G₄) = −H₁       and       dG₅ = −3H₁</text>
+<text x="30" y="393" font-family="DejaVu Sans" font-size="11" fill="#192939" font-weight="normal">Therefore d[−3(G₁ + G₂ + G₃ + G₄) + G₅] = 0 over the integers.</text>
+<text x="30" y="438" font-family="DejaVu Sans" font-size="15" fill="#192939" font-weight="bold">An explicit obstruction to being a boundary</text>
+<text x="30" y="467" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">There is an integer-valued functional w, supported on 27 basis graphs, with</text>
+<text x="50" y="495" font-family="DejaVu Sans" font-size="12" fill="#192939" font-weight="bold">w(dP) = 0 for every parent P,      w(G₁,…,G₅) = (0,0,0,0,3).</text>
+<text x="30" y="523" font-family="DejaVu Sans" font-size="11" fill="#192939" font-weight="normal">Consequently w(z) = 3. If z = dB over Q, then 3 = w(z) = w(dB) = 0.</text>
+<text x="30" y="551" font-family="DejaVu Sans" font-size="11" fill="#192939" font-weight="bold">This proves that z is not a boundary in the tadpole-free complex.</text>
+<text x="30" y="595" font-family="DejaVu Sans" font-size="14" fill="#192939" font-weight="bold">Independent verification</text>
+<text x="30" y="622" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">The verifier uses exhaustive vertex permutations and exact rational arithmetic.</text>
+<text x="30" y="642" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">It independently enumerates all 150 parent basis graphs (V=4, E=6, arity (1,1)).</text>
+<text x="30" y="662" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">It checks w on every parent differential, rather than relying on a rank estimate.</text>
+<text x="30" y="682" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">Exact rank: 141; rank after adjoining z: 142.</text>
+<text x="30" y="702" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">Files: verify.py, splitting_certificate.txt, rational_witness.txt.</text>
+<text x="30" y="722" font-family="DejaVu Sans" font-size="10" fill="#192939" font-weight="normal">Edge lists for H₁,…,H₈ and all 27 values of w are in the certificate files.</text>
+<text x="30" y="793" font-family="DejaVu Sans" font-size="9" fill="#192939" font-weight="normal">The graph ordering used by the independent verifier can differ from the C++ ordering.</text>
+<text x="30" y="811" font-family="DejaVu Sans" font-size="9" fill="#192939" font-weight="normal">Edge-permutation signs are included when translating between them.</text>
+</svg>

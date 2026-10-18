@@ -1,0 +1,6 @@
+integer_cycle=1
+independent_parent_count=150
+rational_boundary_rank=141
+rational_augmented_rank=142
+witness_support=27
+witness_pairing=3
