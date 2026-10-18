@@ -286,4 +286,23 @@ run-solver-compare: $(SOLVER_COMPARE_TARGET)
 
 test: $(TEST_TARGET)
 
+.PHONY: test-hqp hqp-standardizer-perf
+test-hqp: $(BUILD_DIR)/tests/hqpGraph_test $(BUILD_DIR)/tests/hqp_standardizer_test
+	$(BUILD_DIR)/tests/hqpGraph_test
+	$(BUILD_DIR)/tests/hqp_standardizer_test
+
+$(BUILD_DIR)/tests/hqpGraph_test: tests/hqpGraph_test.cpp hqpGraph.hpp hqpGraphStandardizer.hpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
+$(BUILD_DIR)/tests/hqp_standardizer_test: tests/hqp_standardizer_test.cpp tools/hqp_standardizer_samples.hpp hqpGraph.hpp hqpGraphStandardizer.hpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
+hqp-standardizer-perf: $(BUILD_DIR)/hqp_standardizer_perf
+
+$(BUILD_DIR)/hqp_standardizer_perf: tools/hqp_standardizer_perf.cpp tools/hqp_standardizer_samples.hpp hqpGraph.hpp hqpGraphStandardizer.hpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
 -include $(shell find $(BUILD_DIR) -name '*.d' 2>/dev/null)

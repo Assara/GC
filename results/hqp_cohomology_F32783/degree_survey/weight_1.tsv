@@ -1,0 +1,4 @@
+weight	c	d	prime	IO	loop	V	E	degree	excess	graphs	dimension	tadpole_basis_graphs	rank_in	rank_out	cohomology	nnz_out
+1	0	1	32783	0	2	1	2	0	0	1	0	0	0	0	0	0
+1	0	1	32783	1	1	1	1	0	0	1	1	1	0	0	1	0
+1	0	1	32783	2	0	1	0	0	0	1	1	0	0	0	1	0

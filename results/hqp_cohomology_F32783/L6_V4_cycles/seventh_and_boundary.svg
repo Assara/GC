@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="595pt" height="842pt" viewBox="0 0 595 842">
+<rect width="595" height="842" fill="white"/>
+<text x="30" y="36" font-family="DejaVu Sans,sans-serif" font-size="19" fill="#182331" font-weight="bold">The seventh cycle and the boundary</text>
+<text x="30" y="62" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">Cycle basis: C1,…,C6 from page 1, together with C7 = G2 + G7.</text>
+<text x="35" y="93" font-family="DejaVu Sans,sans-serif" font-size="12" fill="#182331" font-weight="bold">G2</text>
+<path d="M 199.69852165042803 176.82746075692447 Q 183.48528137423858 146.51471862576142, 154.0543305635149 130.77311811379653" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 157.2841877551503 135.33579523601776 L 154.0543305635149 130.77311811379653 L 159.6423865762731 130.92683863382092" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 97.17253924307555 179.69852165042803 Q 127.48528137423857 163.48528137423858, 143.22688188620347 134.0543305635149" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 138.6642047639822 137.2841877551503 L 143.22688188620347 134.0543305635149 L 143.07316136617905 139.6423865762731" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 150.30147834957197 133.17253924307553 Q 166.51471862576142 163.48528137423858, 195.9456694364851 179.22688188620347" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 192.7158122448497 174.66420476398224 L 195.9456694364851 179.22688188620347 L 190.3576134237269 179.07316136617908" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 98.0 183.0 Q 147.0 183.0, 195.0 183.0" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 190.0 180.5 L 195.0 183.0 L 190.0 185.5" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 198.05025253169416 187.94974746830584 Q 175.0 211.0, 152.65685424949237 233.34314575050763" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 157.96015510839146 231.57537879754125 L 152.65685424949237 233.34314575050763 L 154.42462120245875 228.03984489160854" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 142.0 244.0 C 125.0 271.0, 169.0 271.0, 152.0 244.0" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 152.54848424820634 249.5631973746641 L 152.0 244.0 L 156.77964844865508 246.8991310262334" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 140.82746075692447 130.30147834957197 Q 110.51471862576143 146.51471862576142, 94.77311811379653 175.9456694364851" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 99.33579523601776 172.7158122448497 L 94.77311811379653 175.9456694364851 L 94.92683863382095 170.3576134237269" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 142.05025253169416 234.05025253169416 Q 119.0 211.0, 96.65685424949238 188.65685424949237" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 98.42462120245875 193.96015510839146 L 96.65685424949238 188.65685424949237 L 101.96015510839149 190.42462120245875" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 86.0 178.0 C 59.0 161.0, 59.0 205.0, 86.0 188.0" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 80.43680262533589 188.54848424820634 L 86.0 188.0 L 83.1008689737666 192.77964844865508" fill="none" stroke="#455564" stroke-width="1.2"/>
+<circle cx="147.0" cy="127.0" r="7" fill="white" stroke="#182331"/>
+<text x="144.0" y="130.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">0</text>
+<circle cx="203.0" cy="183.0" r="7" fill="white" stroke="#182331"/>
+<text x="200.0" y="186.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">1</text>
+<circle cx="147.0" cy="239.0" r="7" fill="white" stroke="#182331"/>
+<text x="144.0" y="242.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">2</text>
+<circle cx="91.0" cy="183.0" r="7" fill="white" stroke="#182331"/>
+<text x="88.0" y="186.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">3</text>
+<text x="35" y="267" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">(0,1), (0,3), (1,0)</text>
+<text x="35" y="282" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">(1,3), (2,1), (2,2)</text>
+<text x="35" y="297" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">(3,0), (3,2), (3,3)</text>
+<text x="320" y="93" font-family="DejaVu Sans,sans-serif" font-size="12" fill="#182331" font-weight="bold">G7</text>
+<path d="M 433.4667036211161 232.15538310145814 Q 444.0 183.0, 433.676232709847 134.82241931261927" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 432.27937211830783 140.2352541048335 L 433.676232709847 134.82241931261927 L 437.16838418869486 139.18760866117915" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 382.17253924307556 179.69852165042803 Q 412.4852813742386 163.48528137423858, 428.2268818862035 134.0543305635149" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 423.6642047639823 137.2841877551503 L 428.2268818862035 134.0543305635149 L 428.0731613661791 139.6423865762731" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 493.0 188.0 C 520.0 205.0, 520.0 161.0, 493.0 178.0" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 498.56319737466407 177.45151575179366 L 493.0 178.0 L 495.8991310262334 173.22035155134492" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 383.0 183.0 Q 432.0 183.0, 480.0 183.0" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 475.0 180.5 L 480.0 183.0 L 475.0 185.5" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 430.5332963788839 133.84461689854186 Q 420.0 183.0, 430.323767290153 231.17758068738073" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 431.72062788169217 225.7647458951665 L 430.323767290153 231.17758068738073 L 426.83161581130514 226.81239133882085" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 483.0502525316942 187.94974746830584 Q 460.0 211.0, 437.65685424949237 233.34314575050763" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 442.96015510839146 231.57537879754125 L 437.65685424949237 233.34314575050763 L 439.4246212024587 228.03984489160854" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 425.82746075692444 130.30147834957197 Q 395.5147186257614 146.51471862576142, 379.7731181137965 175.9456694364851" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 384.3357952360177 172.7158122448497 L 379.7731181137965 175.9456694364851 L 379.9268386338209 170.3576134237269" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 427.0502525316942 234.05025253169416 Q 404.0 211.0, 381.65685424949237 188.65685424949237" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 383.4246212024587 193.96015510839146 L 381.65685424949237 188.65685424949237 L 386.96015510839146 190.42462120245875" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 371.0 178.0 C 344.0 161.0, 344.0 205.0, 371.0 188.0" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 365.43680262533593 188.54848424820634 L 371.0 188.0 L 368.1008689737666 192.77964844865508" fill="none" stroke="#455564" stroke-width="1.2"/>
+<circle cx="432.0" cy="127.0" r="7" fill="white" stroke="#182331"/>
+<text x="429.0" y="130.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">0</text>
+<circle cx="488.0" cy="183.0" r="7" fill="white" stroke="#182331"/>
+<text x="485.0" y="186.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">1</text>
+<circle cx="432.0" cy="239.0" r="7" fill="white" stroke="#182331"/>
+<text x="429.0" y="242.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">2</text>
+<circle cx="376.0" cy="183.0" r="7" fill="white" stroke="#182331"/>
+<text x="373.0" y="186.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">3</text>
+<text x="320" y="267" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">(0,2), (0,3), (1,1)</text>
+<text x="320" y="282" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">(1,3), (2,0), (2,1)</text>
+<text x="320" y="297" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">(3,0), (3,2), (3,3)</text>
+<text x="288" y="184" font-family="DejaVu Sans,sans-serif" font-size="22" fill="#182331" font-weight="bold">+</text>
+<text x="30" y="326" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">Neither summand is a cycle alone: dG2 = −dG7 ≠ 0.</text>
+<text x="30" y="360" font-family="DejaVu Sans,sans-serif" font-size="14" fill="#182331" font-weight="bold">The unique boundary direction</text>
+<text x="30" y="384" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">The three-vertex chain space is one-dimensional, generated by B:</text>
+<path d="M 192.39447552755814 502.7826234778085 Q 180.07402885326977 460.75, 150.5233513953435 429.78727823450345" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 152.16692156915084 435.13037444211295 L 150.5233513953435 429.78727823450345 L 155.7839704657155 431.67827982002325" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 100.46948445521255 504.4361315448095 Q 130.71058083755676 472.75, 142.749745727823 431.6770017396474" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 138.9442737640726 435.7719233668717 L 142.749745727823 431.6770017396474 L 143.74239985135222 437.1783322869823" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 146.96897248815486 430.7173765221915 Q 159.28941916244324 472.75, 188.8400966203695 503.71272176549655" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 187.19652644656216 498.36962555788705 L 188.8400966203695 503.71272176549655 L 183.5794775499975 501.82172017997675" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 196.1935750346352 516.3301270189222 C 211.07626093681503 544.5525588832577, 233.07626093681503 506.44744111674237, 201.1935750346352 507.6698729810778" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 206.28568741146435 509.9764703758876 L 201.1935750346352 507.6698729810778 L 206.0941203765805 504.9801415165003" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 102.43845694336741 511.153508067001 Q 145.0 521.5, 186.58984234819255 511.389723505144" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 181.14080021063478 510.14154892475887 L 186.58984234819255 511.389723505144 L 182.32187740134975 515.0000524669591" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 140.16706752907444 429.0638684551905 Q 109.92597114673023 460.75, 97.88680625646397 501.8229982603526" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 101.69227822021439 497.7280766331283 L 97.88680625646397 501.8229982603526 L 96.89415213293476 496.3216677130177" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 187.5615430566326 507.846491932999 Q 145.0 497.5, 103.41015765180747 507.610276494856" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 108.85919978936525 508.8584510752412 L 103.41015765180747 507.610276494856 L 107.67812259865028 503.9999475330409" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 88.8064249653648 507.6698729810778 C 56.923739063184954 506.44744111674237, 78.92373906318495 544.5525588832577, 93.8064249653648 516.3301270189222" fill="none" stroke="#455564" stroke-width="1.2"/>
+<path d="M 89.26279683674196 519.5867269987765 L 93.8064249653648 516.3301270189222 L 93.68552807207456 521.918989509733" fill="none" stroke="#455564" stroke-width="1.2"/>
+<circle cx="145.0" cy="424.0" r="7" fill="white" stroke="#182331"/>
+<text x="142.0" y="427.5" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">0</text>
+<circle cx="194.363448015713" cy="509.5" r="7" fill="white" stroke="#182331"/>
+<text x="191.363448015713" y="513.0" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">1</text>
+<circle cx="95.636551984287" cy="509.5" r="7" fill="white" stroke="#182331"/>
+<text x="92.636551984287" y="513.0" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">2</text>
+<text x="293" y="427" font-family="DejaVu Sans,sans-serif" font-size="11" fill="#182331" font-weight="bold">B: ordered edges</text>
+<text x="293" y="452" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">(0,1), (0,2)</text>
+<text x="293" y="472" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">(1,0), (1,1)</text>
+<text x="293" y="492" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">(1,2), (2,0)</text>
+<text x="293" y="512" font-family="DejaVu Sans,sans-serif" font-size="10" fill="#182331" font-weight="normal">(2,1), (2,2)</text>
+<text x="30" y="591" font-family="DejaVu Sans,sans-serif" font-size="15" fill="#182331" font-weight="bold">dB = −2 G2 − 4 G6 − 2 G7 = −2 C7 − 4 C4</text>
+<text x="30" y="620" font-family="DejaVu Sans,sans-serif" font-size="11" fill="#182331" font-weight="normal">Thus C7 + 2 C4 is a boundary over Q (and over F32783).</text>
+<text x="30" y="650" font-family="DejaVu Sans,sans-serif" font-size="11" fill="#182331" font-weight="normal">All cycles:  a1 C1 + ··· + a7 C7.</text>
+<text x="30" y="675" font-family="DejaVu Sans,sans-serif" font-size="11" fill="#182331" font-weight="normal">All boundaries:  t (C7 + 2 C4).</text>
+<text x="30" y="700" font-family="DejaVu Sans,sans-serif" font-size="11" fill="#182331" font-weight="normal">Consequently [C7] = −2[C4], and [C1],…,[C6] are independent.</text>
+<text x="30" y="745" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">Exact rational checks: rank(d in)=1, rank(d out)=2, dim ker(d out)=7.</text>
+<text x="30" y="765" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">The seven displayed cycles span the kernel; their sole boundary relation is above.</text>
+<text x="30" y="815" font-family="DejaVu Sans,sans-serif" font-size="9" fill="#182331" font-weight="normal">Signs refer to the listed edge orders; exchanging odd edges changes the sign.    2 / 2</text>
+</svg>
