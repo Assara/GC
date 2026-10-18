@@ -4,8 +4,8 @@
 #include "ContractionMatrices.hpp"
 
 namespace GraphHomology {
-// Natural splitting coefficients need not obey the contraction edge-count bound.
-using NaturalAdjointMatrix = ContractionMatrixStorage<VectorSpace::OwnedArray, std::int32_t>;
+// Check scaled coefficients before narrowing to the shared signed-byte storage.
+using NaturalAdjointMatrix = ContractionMatrixStorage<VectorSpace::OwnedArray, SmallSignedInt>;
 using AutomorphismSizes = VectorSpace::OwnedArray<std::uint64_t>;
 
 template<int L, int V, Parity P>
@@ -33,7 +33,7 @@ inline NaturalAdjointMatrix natural_adjoint(const ContractionMatrix& contraction
     result.rows = contraction.columns();
     result.offsets = VectorSpace::OwnedArray<std::size_t>(std::size_t(contraction.rows)+1);
     result.row_indices = VectorSpace::OwnedArray<std::uint32_t>(contraction.nonzeros());
-    result.coefficients = VectorSpace::OwnedArray<std::int32_t>(contraction.nonzeros());
+    result.coefficients = VectorSpace::OwnedArray<SmallSignedInt>(contraction.nonzeros());
     for (auto row : contraction.row_indices) ++result.offsets[std::size_t(row)+1];
     std::partial_sum(result.offsets.begin(), result.offsets.end(), result.offsets.begin());
     VectorSpace::OwnedArray<std::size_t> next{std::span<const std::size_t>(result.offsets)};
@@ -48,7 +48,7 @@ inline NaturalAdjointMatrix natural_adjoint(const ContractionMatrix& contraction
             if (magnitude % denominator)
                 std::abort();
             const auto quotient = magnitude / denominator;
-            if (quotient && numerator > std::uint64_t(INT32_MAX)/quotient)
+            if (quotient && numerator > std::uint64_t(std::numeric_limits<SmallSignedInt>::max())/quotient)
                 std::abort();
             const auto value = std::int32_t(quotient * numerator);
             const auto j = next[r]++;

@@ -140,9 +140,11 @@ all vertex permutations for the L6 V8 bases in both parities.
 Construction cancels the automorphism ratio using gcd, checks divisibility,
 then performs a checked integer multiplication. There is no division in the
 finite field and no production split enumeration. The CSC sparsity pattern is
-exactly that of the contraction transpose. Contraction coefficients stay int8;
-natural adjoint coefficients use int32 because the contraction edge-count bound
-does not apply to them. All final arrays use `OwnedArray`.
+exactly that of the contraction transpose. Contraction and natural adjoint coefficients use `SmallSignedInt` (int8), with
+a checked magnitude bound of 127 before storing scaled coefficients. This is
+a storage limit, not a general theorem about splitting coefficients. For even
+L10,V14 the measured maximum magnitudes are 8 (down contraction), 12 (up
+contraction), and 12 for both adjoints. All final arrays use `OwnedArray`.
 
 `NaturalComposition<K, Accumulator>` evaluates the transposed sum above, using
 row-owned OpenMP gathers with reusable integer workspaces. Default accumulator:

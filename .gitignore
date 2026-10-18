@@ -14,3 +14,14 @@ docs/notice/*.fls
 docs/notice/*.log
 docs/notice/*.out
 docs/notice/main.pdf
+
+# Generated enumerations and resumable solver state stay local.
+/results/hqp_connected_graph_files/**/*.bin
+/results/holieb_connected_graph_files/**/*.bin
+/results/**/block_ranks/
+/results/**/*.recurrence*
+/results/**/*.result
+/results/**/*.log
+/results/**/*.pid
+/results/**/*.lock
+/results/**/*.pdf#

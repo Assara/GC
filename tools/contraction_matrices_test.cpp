@@ -1,5 +1,6 @@
 #include "tests/ProcessChecks.hpp"
 #include <cassert>
+#include "Z2179564669.hpp"
 #include <iostream>
 #include "GraphHomology/StackedContraction.hpp"
 #include "GraphHomology/NaturalComposition.hpp"
@@ -270,16 +271,19 @@ void natural_safety_checks() {
     ContractionMatrix up;
     up.rows=1;
     NaturalAdjoints adj;
-    const std::array<std::uint64_t,1> source{1},target{70000},two{2};
+    const std::array<std::uint64_t,1> source{1},target{2},two{2};
     adj.down=natural_adjoint(down,source,target);
     adj.up=natural_adjoint(up,std::span<const std::uint64_t>{},source);
     bool rejected=false;
-    rejected = test_support::fails([&] { NaturalComposition<fieldType,std::int32_t> narrow(down,up,adj,1); });
+    rejected = test_support::fails([&] { NaturalComposition<Z2179564669,std::int32_t> narrow(down,up,adj,1); });
     assert(rejected);
-    NaturalComposition<fieldType,std::int64_t> wide(down,up,adj,1);
-    std::vector<fieldType> input{fieldType{-1}},output(1);
+    NaturalComposition<Z2179564669,std::int64_t> wide(down,up,adj,1);
+    std::vector<Z2179564669> input{Z2179564669{-1}},output(1);
     wide.apply(input,output);
-    assert(output[0]==fieldType{-70000});
+    assert(output[0]==Z2179564669{-2});
+    const std::array<std::uint64_t,1> fits{127},too_large{128};
+    assert(natural_adjoint(down,source,fits).coefficients[0]==-127);
+    assert(test_support::fails([&] { auto invalid=natural_adjoint(down,source,too_large); }));
     rejected=false;
     rejected = test_support::fails([&] { auto invalid=natural_adjoint(down,two,source); });
     assert(rejected);
