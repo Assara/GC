@@ -57,3 +57,19 @@ build/find_recurrence: tools/find_recurrence.cpp $(HEADERS)
 build/bench_krylov_L$(HOMOLOGY_LOOP)_V$(HOMOLOGY_VERTICES): tools/bench_krylov.cpp $(HEADERS)
 	@mkdir -p build
 	$(CXX) $(HOMOLOGY_FLAGS) -DGC_HOMOLOGY_LOOP=$(HOMOLOGY_LOOP) -DGC_HOMOLOGY_VERTICES=$(HOMOLOGY_VERTICES) $< -o $@
+
+build/odd_pair_complex_L%: tools/build_odd_pair_complex.cpp GraphHomology/OddPairFiltration.hpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(HOMOLOGY_FLAGS) -DGC_HOMOLOGY_LOOP=$* $< -o $@
+
+build/odd_pair_homology: tools/odd_pair_homology.cpp GraphHomology/OddPairFiltration.hpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(HOMOLOGY_FLAGS) $< -o $@
+
+build/odd_pair_filtration_test: tools/odd_pair_filtration_test.cpp GraphHomology/OddPairFiltration.hpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(HOMOLOGY_FLAGS) -UNDEBUG $< -o $@
+
+.PHONY: test-odd-pair-filtration
+test-odd-pair-filtration: build/odd_pair_filtration_test
+	./build/odd_pair_filtration_test
