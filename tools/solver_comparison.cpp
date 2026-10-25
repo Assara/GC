@@ -8,6 +8,7 @@
 #include <string>
 #include <tuple>
 #include <vector>
+#include <omp.h>
 
 #if defined(GC_PERF_WITH_LINBOX)
 #if __has_include(<givaro/modular.h>) && __has_include(<linbox/matrix/sparse-matrix.h>) && __has_include(<linbox/solutions/solve.h>)
@@ -23,6 +24,7 @@
 #include "types.hpp"
 #include "VectorSpace/lil_matrix.hpp"
 #include "VectorSpace/wiedemann_helper.hpp"
+#include "VectorSpace/block_wiedemann.hpp"
 
 namespace {
 
@@ -105,8 +107,12 @@ int run_solver_comparison(
 	std::size_t image_dim,
 	std::size_t domain_dim,
 	std::size_t n_entries,
-	std::uint64_t seed
+	std::uint64_t seed,
+	std::size_t block_size,
+	int threads
 ) {
+	omp_set_dynamic(0);
+	omp_set_num_threads(threads);
 	const auto entries = random_entries(image_dim, domain_dim, n_entries, seed);
 	auto matrix = make_matrix(image_dim, domain_dim, entries);
 	const auto x_expected = random_domain_vector(domain_dim, seed + 1);
@@ -117,6 +123,8 @@ int run_solver_comparison(
 	std::cout << "domain_dim = " << domain_dim << '\n';
 	std::cout << "requested entries = " << n_entries << '\n';
 	std::cout << "stored entries = " << matrix.size() << '\n';
+	std::cout << "field = " << fieldType::characteristic()
+	          << " threads = " << threads << " block_size = " << block_size << std::endl;
 
 	std::optional<std::unique_ptr<fieldType[]>> own_solution;
 	const double own_seconds = time_seconds([&]() {
@@ -125,10 +133,40 @@ int run_solver_comparison(
 	});
 	std::cout << "own wiedemann time = " << own_seconds << " s\n";
 	std::cout << "own solution found = " << (own_solution.has_value() ? "yes" : "no") << '\n';
+	bool scalar_valid = false;
 	if (own_solution.has_value()) {
 		const auto y_check = matrix.evaluate_from_dense(*own_solution);
+		scalar_valid = vectors_match(y, y_check, image_dim);
 		std::cout << "own solution validates = "
-		          << (vectors_match(y, y_check, image_dim) ? "yes" : "no") << '\n';
+		          << (scalar_valid ? "yes" : "no") << '\n';
+	}
+
+	using BlockSolver = VectorSpace::block_wiedemann_solver<fieldType>;
+	BlockSolver::options config;
+	config.block_size = block_size;
+	config.threads = threads;
+	config.seed = seed;
+	config.trials = 1;
+	config.log = &std::cout;
+	std::vector<BlockSolver::DomainVec> block_solutions;
+	BlockSolver::timing_t block_timing;
+	const double block_seconds = time_seconds([&]() {
+		const auto compressed = matrix.to_compressed_sparse_matrix();
+		BlockSolver solver(compressed, config);
+		block_solutions = solver.solve_MX_equals_y(y);
+		block_timing = solver.timing;
+	});
+	bool block_valid = !block_solutions.empty();
+	for (const auto& x : block_solutions) {
+		block_valid &= vectors_match(y, matrix.evaluate_from_dense(x), image_dim);
+	}
+	std::cout << "block wiedemann time = " << block_seconds << " s\n";
+	std::cout << "block solution validates = " << (block_valid ? "yes" : "no") << '\n';
+	block_timing.gram.print("block Gram (sequence and reconstruction combined)");
+	block_timing.sequence.print("block sequence and projections");
+	block_timing.generator.print("block recurrence and validation");
+	if (scalar_valid && block_valid) {
+		std::cout << "scalar / block time = " << own_seconds / block_seconds << std::endl;
 	}
 
 #if defined(GC_PERF_WITH_LINBOX)
@@ -165,7 +203,7 @@ int run_solver_comparison(
 	std::cout << "linbox wiedemann time = disabled; rebuild this tool with GC_PERF_WITH_LINBOX\n";
 #endif
 
-	return EXIT_SUCCESS;
+	return scalar_valid && block_valid ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 } // namespace
@@ -175,11 +213,13 @@ int main(int argc, char** argv) {
 	const std::size_t domain_dim = argc >= 3 ? gc_io::number<unsigned long long>(argv[2]) : 5000;
 	const std::size_t n_entries = argc >= 4 ? gc_io::number<unsigned long long>(argv[3]) : 50000;
 	const std::uint64_t seed = argc >= 5 ? gc_io::number<unsigned long long>(argv[4]) : 17;
+	const std::size_t block_size = argc >= 6 ? gc_io::number<unsigned long long>(argv[5]) : 8;
+	const int threads = argc >= 7 ? gc_io::number<int>(argv[6]) : 8;
 
-	if (image_dim == 0 || domain_dim == 0) {
-		std::cerr << "usage: " << argv[0] << " [image_dim] [domain_dim] [n_entries] [seed]\n";
+	if (image_dim == 0 || domain_dim == 0 || block_size == 0 || threads < 1) {
+		std::cerr << "usage: " << argv[0] << " [image_dim] [domain_dim] [n_entries] [seed] [block_size] [threads]\n";
 		return EXIT_FAILURE;
 	}
 
-	return run_solver_comparison(image_dim, domain_dim, n_entries, seed);
+	return run_solver_comparison(image_dim, domain_dim, n_entries, seed, block_size, threads);
 }
