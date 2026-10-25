@@ -1,0 +1,4 @@
+weight	V	degree	IO	E	filtration	leg_placement	dimension	rank_in	rank_out	cohomology
+4	4	0	1	7	3	separate	1	0	0	1
+4	4	0	1	7	4	separate	2	0	0	2
+4	4	0	1	7	4	same	1	0	0	1

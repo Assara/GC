@@ -15,6 +15,21 @@ COH_CASE_TARGET := ../build/hqp_cohomology_L$(LOOP)_V$(V)
 COH_ARITY_TARGET := ../build/hqp_cohomology_arities_T$(TOTAL)_V$(V)
 LAST_VERTEX ?= 8
 FIXED_TARGET := ../build/hqp_cohomology_IO$(IO)_w$(WEIGHT)_Vmax$(LAST_VERTEX)
+DISTANCE_TARGET := ../build/hqp_distance_cohomology_w$(WEIGHT)
+
+.PHONY: distance-cohomology test-distance
+distance-cohomology: $(DISTANCE_TARGET)
+
+$(DISTANCE_TARGET): distance_cohomology.cpp DistanceFiltration.hpp LoopGenerator.hpp GraphFiles.hpp BlockRank.hpp ../hqpGraph.hpp ../hqpGraphStandardizer.hpp
+	@mkdir -p ../build
+	$(CXX) $(CXXFLAGS) -fopenmp -DHQP_WEIGHT=$(WEIGHT) $< -o $@
+
+../build/hqp_distance_filtration_test: ../tests/hqp_distance_filtration_test.cpp DistanceFiltration.hpp LoopGenerator.hpp ../hqpGraph.hpp ../hqpGraphStandardizer.hpp
+	@mkdir -p ../build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+test-distance: ../build/hqp_distance_filtration_test
+	../build/hqp_distance_filtration_test
 
 .PHONY: cohomology-fixed-arity
 cohomology-fixed-arity: $(FIXED_TARGET)
