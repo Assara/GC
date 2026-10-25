@@ -306,3 +306,12 @@ $(BUILD_DIR)/hqp_standardizer_perf: tools/hqp_standardizer_perf.cpp tools/hqp_st
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 
 -include $(shell find $(BUILD_DIR) -name '*.d' 2>/dev/null)
+
+.PHONY: quadratic-w5-w7
+quadratic-w5-w7: $(BUILD_DIR)/search_quadratic_w5_w7
+
+$(BUILD_DIR)/search_quadratic_w5_w7: tools/search_quadratic_w5_w7.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -MF $(BUILD_DIR)/search_quadratic_w5_w7.d $< $(LDFLAGS) -o $@
+
+-include $(BUILD_DIR)/search_quadratic_w5_w7.d

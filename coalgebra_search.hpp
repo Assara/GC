@@ -119,12 +119,12 @@ typename TwoFactorWedge<GraphGC, LeftGC, RightGC>::LinComb cobracket_of_gc(const
 	return result;
 }
 
-template <typename GraphGC, typename LeftGC, typename RightGC>
+template <typename GraphGC, typename LeftGC, typename RightGC, typename Support>
 std::unordered_map<
 	typename GraphGC::GraphType,
 	VectorSpace::LinComb<JointConstraintBasis<GraphGC, LeftGC, RightGC>, fieldType>
 > build_joint_constraint_map(
-	const std::unordered_set<typename GraphGC::GraphType>& support,
+	const Support& support,
 	bool verbose = false
 ) {
 	using GraphType = typename GraphGC::GraphType;
@@ -136,9 +136,14 @@ std::unordered_map<
 
 	std::unordered_map<GraphType, JointLinComb> map;
 	map.reserve(support.size());
+	std::vector<const GraphType*> graphs;
+	graphs.reserve(support.size());
+	for (const auto& graph : support) graphs.push_back(&graph);
 
 	std::size_t processed = 0;
-	for (const auto& graph : support) {
+	#pragma omp parallel for num_threads(8) schedule(dynamic, 8)
+	for (std::size_t index = 0; index < graphs.size(); ++index) {
+		const auto& graph = *graphs[index];
 		JointLinComb image;
 
 		auto differential = GraphGC(graph, AssumeBasisOrderTag{}).d_contraction();
@@ -160,21 +165,24 @@ std::unordered_map<
 		}
 
 		image.sort_elements();
-		map.emplace(graph, std::move(image));
-
-		++processed;
-		if (verbose && processed % 50 == 0) {
-			std::cout << "built joint rows: " << processed
-				  << " / " << support.size() << std::endl;
+		#pragma omp critical(coalgebra_joint_map)
+		{
+			map.emplace(graph, std::move(image));
+			++processed;
+			const auto interval = support.size() < 10000 ? 50 : 1000;
+			if (verbose && (processed % interval == 0 || processed == support.size())) {
+				std::cout << "built joint columns: " << processed
+					  << " / " << support.size() << std::endl;
+			}
 		}
 	}
 
 	return map;
 }
 
-template <typename GraphGC, typename LeftGC, typename RightGC>
+template <typename GraphGC, typename LeftGC, typename RightGC, typename Support>
 std::optional<GraphGC> find_cobracket_lift_in_support(
-	const std::unordered_set<typename GraphGC::GraphType>& support,
+	const Support& support,
 	const LeftGC& left,
 	const RightGC& right,
 	bool verbose = false
