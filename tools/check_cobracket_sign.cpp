@@ -7,8 +7,6 @@
 namespace {
 
 using FullGraph = OddGraphdegZero<13>;
-using G5 = OddGraphdegZero<6>;
-using G7 = OddGraphdegZero<8>;
 
 bool check_single_factor_sign() {
 	using OneWedge = DegreeZeroGraphWedge<48, 1>;
@@ -44,10 +42,10 @@ bool check_single_factor_sign() {
 }
 
 bool check_two_factor_antisymmetry() {
-	using TwoWedge = DegreeZeroGraphWedge<68, 2>;
+	using TwoWedge = DegreeZeroGraphWedge<60, 2>;
 
-	std::vector<bool> left{false};
-	G5 x = V_graph<5>(left);
+	// Use a third, distinct factor so the output cannot vanish from repetitions.
+	auto x = wheel_graph<3>();
 
 	std::vector<std::vector<bool>> blocks{{false}, {false, false}};
 	FullGraph g = iterated_V_graph_lcr_extension<12>(blocks);
@@ -66,13 +64,14 @@ bool check_two_factor_antisymmetry() {
 		return false;
 	}
 
-	auto d_xg = canon_xg.getValue().cobracket();
-	d_xg.scalar_multiply(canon_xg.getCoefficient());
-	d_xg.standardize_and_sort();
-
-	auto d_gx = canon_gx.getValue().cobracket();
-	d_gx.scalar_multiply(canon_gx.getCoefficient());
-	d_gx.standardize_and_sort();
+	// Apply before canonicalizing: otherwise both calls use the same stored
+	// wedge and the test only checks scalar multiplication.
+	auto d_xg = be_xg.getValue().cobracket();
+	auto d_gx = be_gx.getValue().cobracket();
+	if (d_xg.size() == 0) {
+		std::cout << "two-factor check failed: vacuous zero output" << std::endl;
+		return false;
+	}
 
 	auto neg_d_xg = d_xg;
 	neg_d_xg.scalar_multiply(fieldType{-1});
@@ -86,14 +85,40 @@ bool check_two_factor_antisymmetry() {
 	return true;
 }
 
+bool check_repeated_factors() {
+	auto x = wheel_graph<3>();
+	auto relabeled = x;
+	for (auto& vertex : relabeled.half_edges) {
+		vertex = static_cast<Int>(3 - vertex);
+	}
+	using TwoWedge = DegreeZeroGraphWedge<24, 2>;
+	TwoWedge::Basis square(TwoWedge::from_graphs(x, relabeled), fieldType{1});
+	if (TwoWedge::canonized(square).getCoefficient() != fieldType{0}) {
+		return false;
+	}
+
+	// Equal factors need not be adjacent before sorting.
+	std::vector<bool> left{false};
+	auto y = V_graph<5>(left);
+	using ThreeWedge = DegreeZeroGraphWedge<44, 3>;
+	std::array<Int, 44> edges{};
+	std::copy(x.half_edges.begin(), x.half_edges.end(), edges.begin());
+	std::copy(y.half_edges.begin(), y.half_edges.end(), edges.begin() + 12);
+	std::copy(relabeled.half_edges.begin(), relabeled.half_edges.end(), edges.begin() + 32);
+	ThreeWedge::Basis repeated(ThreeWedge({0, 12, 32, 44}, edges), fieldType{1});
+	return ThreeWedge::canonized(repeated).getCoefficient() == fieldType{0};
+}
+
 } // namespace
 
 int main() {
 	const bool ok_single = check_single_factor_sign();
 	const bool ok_two_factor = check_two_factor_antisymmetry();
+	const bool ok_repeated = check_repeated_factors();
 
 	std::cout << "single-factor sign check: " << (ok_single ? "pass" : "fail") << std::endl;
 	std::cout << "two-factor antisymmetry check: " << (ok_two_factor ? "pass" : "fail") << std::endl;
+	std::cout << "repeated-factor check: " << (ok_repeated ? "pass" : "fail") << std::endl;
 
-	return (ok_single && ok_two_factor) ? 0 : 1;
+	return (ok_single && ok_two_factor && ok_repeated) ? 0 : 1;
 }

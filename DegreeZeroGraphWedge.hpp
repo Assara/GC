@@ -134,6 +134,12 @@ class DegreeZeroGraphWedge {
 			if (wedge.sort_factors_and_count_sign() % 2 != 0) {
 				result.multiplyCoefficient(fieldType{-1});
 			}
+			for (std::size_t i = 1; i < N_WEDGES_SIZE_T; ++i) {
+				if (wedge.compare_factors(i - 1, i) == 0) {
+					result.multiplyCoefficient(fieldType{0});
+					break;
+				}
+			}
 
 			return result;
 		}
@@ -320,8 +326,10 @@ class DegreeZeroGraphWedge {
 				coefficient *= fieldType{-1};
 			}
 
-			const signedInt wedge_swaps = static_cast<signedInt>(N_WEDGES) - static_cast<signedInt>(graph_index);
-			if (wedge_swaps % 2 != 0) {
+			// Acting on factor j contributes (-1)^j. The single-factor
+			// convention contributes -1, and moving the extracted factor
+			// to the end contributes (-1)^(N_WEDGES-j-1): together (-1)^N_WEDGES.
+			if (N_WEDGES % 2 != 0) {
 				coefficient *= fieldType{-1};
 			}
 
