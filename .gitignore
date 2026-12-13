@@ -1,6 +1,7 @@
 build/
 VectorSpace/tests/bin/
 __pycache__/
+*.exe
 
 gc
 gc_contraction_playground
@@ -18,6 +19,8 @@ docs/notice/main.pdf
 # Generated enumerations and resumable solver state stay local.
 /results/hqp_connected_graph_files/**/*.bin
 /results/holieb_connected_graph_files/**/*.bin
+# Large L10 representative archives stay local; their manifests remain tracked.
+/results/GC_even_L10_V14_F32783/*.bin
 /results/**/block_ranks/
 /results/**/*.recurrence*
 /results/**/*.result

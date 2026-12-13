@@ -1,8 +1,15 @@
 # Two explicit even GC representatives: L10, V14, E23
 
 Field: F_32783. The original two representatives from the completed multi-day
-block-Wiedemann run are stored here, with a single shared oriented graph basis.
-No dependence on an ignored output/ folder or external graph enumeration remains.
+block-Wiedemann run are stored locally here, with a single shared oriented graph
+basis. The large binary archives are excluded from Git; metadata, format
+descriptions, and SHA-256 manifests remain tracked.
+
+A fresh clone needs the binary files copied into this directory from a separate
+archive. The self-contained representatives are `h0.lincomb.bin` and
+`h1.lincomb.bin`. The shared-basis archive consists of `graphs.bin`,
+`coefficients.bin`, and `automorphisms.bin`. Check these files against
+`lincomb_manifest.json` and `manifest.json` when restoring them.
 
 - Basis dimension: 1,703,974 graphs.
 - h0 support: 1,703,907 graphs.

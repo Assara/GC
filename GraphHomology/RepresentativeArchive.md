@@ -3,7 +3,7 @@
 These archives preserve the ordered graph basis and canonical finite-field
 residues, independently of C++ object layouts, compiler, or host endianness.
 The standalone Python exporter has been removed. This specification is retained
-to keep the existing committed archives recoverable; no replacement reader is
+to keep the existing archives recoverable; no replacement reader is
 provided yet.
 This is a result format, separate from resumable solver checkpoints.
 
