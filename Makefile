@@ -323,3 +323,21 @@ test-oc-standardizer: $(BUILD_DIR)/tests/oc_standardizer_test
 $(BUILD_DIR)/tests/oc_standardizer_test: tests/oc_standardizer_test.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
+.PHONY: run-oc-corolla-map
+run-oc-corolla-map: $(BUILD_DIR)/oc_corolla_map
+	$<
+
+$(BUILD_DIR)/oc_corolla_map: tools/oc_corolla_map.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -MF $(BUILD_DIR)/oc_corolla_map.d $< $(LDFLAGS) -o $@
+
+.PHONY: run-oc-odd-pair-map
+run-oc-odd-pair-map: $(BUILD_DIR)/oc_odd_pair_map
+	$<
+
+$(BUILD_DIR)/oc_odd_pair_map: tools/oc_odd_pair_map.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -MF $(BUILD_DIR)/oc_odd_pair_map.d $< $(LDFLAGS) -o $@
+
+-include $(BUILD_DIR)/oc_corolla_map.d $(BUILD_DIR)/oc_odd_pair_map.d
