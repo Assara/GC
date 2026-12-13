@@ -315,3 +315,11 @@ $(BUILD_DIR)/search_quadratic_w5_w7: tools/search_quadratic_w5_w7.cpp
 	$(CXX) $(CXXFLAGS) -MF $(BUILD_DIR)/search_quadratic_w5_w7.d $< $(LDFLAGS) -o $@
 
 -include $(BUILD_DIR)/search_quadratic_w5_w7.d
+
+.PHONY: test-oc-standardizer
+test-oc-standardizer: $(BUILD_DIR)/tests/oc_standardizer_test
+	$<
+
+$(BUILD_DIR)/tests/oc_standardizer_test: tests/oc_standardizer_test.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@

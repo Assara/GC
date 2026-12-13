@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <optional>
+#include <memory>
 #include <vector>
 
 #include "GraphDirections.hpp"
@@ -21,6 +21,8 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 		using SplitOCGraphType = OCGraph<SplitGraphType>;
 		using SplitLinComb = VectorSpace::LinComb<SplitOCGraphType, fieldType>;
 		using IsoType = GraphIsomorphism<GraphType::N_VERTICES_, GraphType::N_EDGES_>;
+		using AutomorphismList = std::vector<IsoType>;
+		using Automorphisms = std::shared_ptr<const AutomorphismList>;
 		using Standardizer = GraphStandardizer<
 			GraphType::N_VERTICES_,
 			GraphType::N_EDGES_,
@@ -36,10 +38,27 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 		explicit OCGraph(const GraphType& input_graph)
 			: graph(input_graph) {}
 
-		explicit OCGraph(GraphType input_graph, DirectionComb input_directions, std::vector<IsoType> input_automorphisms = {})
+		explicit OCGraph(GraphType input_graph, DirectionComb input_directions, Automorphisms input_automorphisms = {})
 			: DirectionComb(std::move(input_directions)),
 			  graph(std::move(input_graph)),
 			  automorphisms(std::move(input_automorphisms)) {}
+
+		template<class Stream>
+		static void serialize_header(Stream& io) {
+			gc_io::header(io, "OCGraph", {1});
+			GraphType::serialize_header(io);
+			DirectionComb::serialize_header(io);
+		}
+		void serialize_raw(gc_io::output& out) const {
+			graph.serialize_raw(out);
+			DirectionComb::serialize_raw(out);
+		}
+		static OCGraph deserialize_raw(gc_io::input& in) {
+			auto graph = GraphType::deserialize_raw(in);
+			auto directions = DirectionComb::deserialize_raw(in);
+			// Automorphisms are a cache, reconstructed when standardizing.
+			return OCGraph(std::move(graph), std::move(directions));
+		}
 
 		signedInt compare(const OCGraph& other) const {
 			return graph.compare(other.graph);
@@ -60,7 +79,7 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 			OCGraph merged_graph(
 				a.getValue().graph,
 				std::move(merged),
-				a.getValue().automorphisms.empty() ? b.getValue().automorphisms : a.getValue().automorphisms
+				a.getValue().automorphisms ? a.getValue().automorphisms : b.getValue().automorphisms
 			);
 
 			const fieldType outer_coeff = merged_graph.size() == 0 ? fieldType{0} : fieldType{1};
@@ -96,7 +115,7 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 				}
 			}
 
-			if (result.automorphisms.empty()) {
+			if (!result.automorphisms) {
 				result.sort_elements();
 			} else {
 				result.standardize_directions_without_vertex_check();
@@ -136,9 +155,14 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 
 		static OCGraph OCG_F0(const GraphType& input_graph) {
 			OCGraph result(input_graph, DirectionComb{});
-			result.standardize_graph_only();
+			const signedInt source_sign = result.standardize_graph_only();
+			// F0 descends from the ordinary GC orientation quotient. The
+			// decorated space itself can still contain this unsigned graph.
+			for (const auto& iso : *result.automorphisms)
+				if (iso.graph_permutation_sign() == -1) return result;
 
-			const Element minimal = result.minimal_one_true_direction_element();
+			Element minimal = result.minimal_one_true_direction_element();
+			minimal.getCoefficientRef() *= fieldType{source_sign};
 			if (minimal.getCoefficient() != fieldType{0}) {
 				result.append_in_basis_order(minimal);
 			}
@@ -147,24 +171,62 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 			return result;
 		}
 
-		OCGraph homotopy_standardize() const {
-			OCGraph source = normalized_copy();
-			OCGraph correction(graph, DirectionComb{}, automorphisms);
-			for (bigInt step = 0; step < 10000; ++step) {
-				const auto lifted = source.homotopy_standardize_step();
-				if (!lifted.has_value()) {
-					break;
+		// d_e H + H d_e = 1 - P, with P supported on one open per vertex.
+		// Each vertex is a simplex on its incident half-edges. Contract it to
+		// its first half-edge, in vertex order. Averaging before contraction
+		// makes H descend through the combined-sign automorphism relations.
+		// The automorphism order must be invertible in the coefficient field.
+		OCGraph delta_e_homotopy() const {
+			const OCGraph source = normalized_copy();
+			OCGraph result(source.graph, DirectionComb{}, source.automorphisms);
+			if (source.size() == 0) return result;
+			const auto roots = source.minimal_true_indices_by_vertex();
+			const fieldType average = fieldType{1} / fieldType{source.automorphisms->size()};
+
+			for (const auto& elem : source.raw_elements()) {
+				for (const auto& iso : *source.automorphisms) {
+					DirectionType current = iso.permute(elem.getValue());
+					fieldType coefficient = elem.getCoefficient() * average
+						* fieldType{source.direction_isomorphism_sign(iso, elem.getValue())};
+					for (Int v = 0; v < GraphType::N_VERTICES_; ++v) {
+						const Int root = roots[v];
+						Int count = 0, single = root;
+						for (Int i = 0; i < GraphType::SIZE; ++i)
+							if (current[i] && source.graph.half_edges[i] == v) { ++count; single = i; }
+						if (!current[root]) {
+							DirectionType lifted = current;
+							lifted[root] = true;
+							fieldType sign = coefficient;
+							for (std::size_t i = root + 1; i < GraphType::SIZE; ++i)
+								if (current[i]) sign = -sign;
+							result.append_in_basis_order(lifted, sign);
+						}
+						// The projection of a positive-dimensional simplex is zero.
+						if (count > 1) break;
+						if (single != root) {
+							for (std::size_t i = std::min(root, single) + 1; i < std::max(root, single); ++i)
+								if (current[i]) coefficient = -coefficient;
+							current[single] = false;
+							current[root] = true;
+						}
+					}
 				}
-
-				static_cast<DirectionComb&>(correction) += lifted.value();
-				DirectionComb next = static_cast<const DirectionComb&>(source);
-				OCGraph lifted_graph(graph, lifted.value(), automorphisms);
-				next += static_cast<const DirectionComb&>(lifted_graph.delta_e());
-				source = OCGraph(graph, std::move(next), automorphisms);
-				source.normalize_in_place();
 			}
+			result.sort_elements();
+			result.normalize_in_place();
+			return result;
+		}
 
-			correction.normalize_in_place();
+		// Precondition: the input is edge-exact. Then d_e H(x) = x by the
+		// contraction identity; no iteration limit or runtime verification.
+		OCGraph delta_e_primitive() const {
+			return delta_e_homotopy();
+		}
+
+		// Existing callers add d_e(correction) to their input.
+		OCGraph homotopy_standardize() const {
+			auto correction = delta_e_homotopy();
+			correction *= fieldType{-1};
 			return correction;
 		}
 
@@ -176,21 +238,10 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 		}
 
 		GraphType graph{};
-		std::vector<IsoType> automorphisms{};
+		// Immutable after graph standardization; shared by copies and delta_e.
+		Automorphisms automorphisms{};
 
 	private:
-		fieldType coefficient_of_direction(
-			const DirectionComb& directions,
-			const DirectionType& target
-		) const {
-			for (const Element& elem : directions.raw_elements()) {
-				if (elem.getValue() == target) {
-					return elem.getCoefficient();
-				}
-			}
-			return fieldType{0};
-		}
-
 		signedInt graph_isomorphism_sign(const IsoType& iso) const {
 			return iso.graph_permutation_sign() * iso.vertex_permutation_sign();
 		}
@@ -200,18 +251,18 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 		}
 
 		Element standardize_direction_element(const Element& input) const {
-			if (automorphisms.empty()) {
+			if (!automorphisms) {
 				return input;
 			}
 
-			const IsoType& first_iso = automorphisms.front();
+			const IsoType& first_iso = automorphisms->front();
 			DirectionType best_value = first_iso.permute(input.getValue());
 			const signedInt first_sign = direction_isomorphism_sign(first_iso, input.getValue());
 			bool contains_plus = first_sign > 0;
 			bool contains_minus = first_sign < 0;
 
-			for (bigInt i = 1; i < automorphisms.size(); ++i) {
-				const IsoType& iso = automorphisms[i];
+			for (bigInt i = 1; i < automorphisms->size(); ++i) {
+				const IsoType& iso = (*automorphisms)[i];
 				const DirectionType candidate = iso.permute(input.getValue());
 				const signedInt candidate_sign = direction_isomorphism_sign(iso, input.getValue());
 				const signedInt comparison = candidate.compare(best_value);
@@ -239,12 +290,12 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 
 		OCGraph normalized_copy() const {
 			OCGraph copy = *this;
-			copy.normalize_in_place();
+			copy.standardize_and_sort();
 			return copy;
 		}
 
 		void normalize_in_place() {
-			if (automorphisms.empty()) {
+			if (!automorphisms) {
 				this->sort_elements();
 			} else {
 				standardize_directions();
@@ -252,26 +303,20 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 			}
 		}
 
-		void standardize_graph_only() {
-			if (!automorphisms.empty()) {
-				return;
+		signedInt standardize_graph_only() {
+			if (automorphisms) {
+				return 1;
 			}
 
 			Standardizer standardizer;
-			const std::vector<IsoType> minimizing_isomorphisms = standardizer.minimizing_isomorphisms(graph);
-
-			if (minimizing_isomorphisms.empty()) {
-				return;
-			}
-
-			const IsoType sigma0 = minimizing_isomorphisms.front();
+			auto isomorphisms = standardizer.canonical_isomorphisms(graph);
+			const IsoType sigma0 = isomorphisms.front();
 			apply_isomorphism_to_graph_and_directions(sigma0);
 
 			const IsoType sigma0_inverse = sigma0.inverse();
-			automorphisms.reserve(minimizing_isomorphisms.size());
-			for (const IsoType& sigma : minimizing_isomorphisms) {
-				automorphisms.push_back(sigma0_inverse.compose(sigma));
-			}
+			for (auto& sigma : isomorphisms) sigma = sigma0_inverse.compose(sigma);
+			automorphisms = std::make_shared<const AutomorphismList>(std::move(isomorphisms));
+			return sigma0.graph_permutation_sign();
 		}
 
 		Element minimal_one_true_direction_element() const {
@@ -279,96 +324,24 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 			result.fill(false);
 			std::array<bool, GraphType::N_VERTICES_> already_has_open{};
 			std::array<Int, GraphType::N_VERTICES_> perm{};
-			std::array<Int, GraphType::SIZE> current_order{};
-			signedInt sign = 1;
-
+			Int count = 0;
 			for (Int i = 0; i < GraphType::SIZE; ++i) {
-				current_order[i] = i;
+				const Int v = graph.half_edges[i];
+				if (already_has_open[v]) continue;
+				already_has_open[v] = true;
+				result[i] = true;
+				perm[count++] = v;
 			}
-
-			for (Int target_slot = 0; target_slot < GraphType::N_VERTICES_; ++target_slot) {
-				Int current_pos = target_slot;
-				for (; current_pos < GraphType::SIZE; ++current_pos) {
-					const Int original_index = current_order[current_pos];
-					const Int vertex = graph.half_edges[original_index];
-					if (!already_has_open[vertex]) {
-						already_has_open[vertex] = true;
-						result[original_index] = true;
-						perm[target_slot] = vertex;
-						break;
-					}
-				}
-
-				for (Int passed_pos = target_slot; passed_pos < current_pos; ++passed_pos) {
-					const bool passed_has_odd_degree =
-						((passed_pos % 2) == 0) ? ((GraphType::C_ % 2) != 0) : ((GraphType::D_ % 2) != 0);
-					if (passed_has_odd_degree) {
-						sign = -sign;
-					}
-				}
-
-				const Int chosen_index = current_order[current_pos];
-				for (Int pos = current_pos; pos > target_slot; --pos) {
-					current_order[pos] = current_order[pos - 1];
-				}
-				current_order[target_slot] = chosen_index;
-			}
-
-			sign *= Permutation<GraphType::N_VERTICES_>(perm).sign();
-
+			// Open flags are odd. Their vertex order cancels the extra
+			// vertex-permutation sign in the decorated orientation line.
+			const signedInt sign = Permutation<GraphType::N_VERTICES_>(perm).sign();
 			const Element base(result, fieldType{sign});
 
-			if (automorphisms.empty()) {
+			if (!automorphisms) {
 				return base;
 			}
 
 			return standardize_direction_element(base);
-		}
-
-		DirectionType minimal_one_true_direction() const {
-			return minimal_one_true_direction_element().getValue();
-		}
-
-		DirectionComb single_direction_lincomb(const DirectionType& directions, fieldType coefficient) const {
-			DirectionComb result;
-			result.append_in_basis_order(directions, coefficient);
-			result.sort_elements();
-			return result;
-		}
-
-		std::optional<DirectionComb> homotopy_standardize_step() const {
-			const auto minima = minimal_true_indices_by_vertex();
-
-			for (bigInt index = static_cast<bigInt>(this->raw_elements().size()); index > 0; --index) {
-				const Element& elem = this->raw_elements()[index - 1];
-				const auto target_index = first_missing_minimal_true_index(elem.getValue(), minima);
-				if (!target_index.has_value()) {
-					continue;
-				}
-
-				DirectionType lifted = elem.getValue();
-				lifted[*target_index] = true;
-
-				OCGraph lifted_graph(graph, single_direction_lincomb(lifted, fieldType{1}), automorphisms);
-				lifted_graph.standardize_and_sort();
-				if (lifted_graph.size() == 0) {
-					continue;
-				}
-
-				const fieldType boundary_coefficient = coefficient_of_direction(
-					static_cast<const DirectionComb&>(lifted_graph.delta_e()),
-					elem.getValue()
-				);
-				if (boundary_coefficient == fieldType{0}) {
-					continue;
-				}
-
-				DirectionComb result = static_cast<const DirectionComb&>(lifted_graph);
-				result *= -elem.getCoefficient() / boundary_coefficient;
-				return result;
-			}
-
-			return std::nullopt;
 		}
 
 		void apply_isomorphism_to_graph_and_directions(const IsoType& iso) {
@@ -449,42 +422,4 @@ class OCGraph : public VectorSpace::LinComb<GraphDirections<GraphType>, fieldTyp
 			return indices;
 		}
 
-		std::optional<Int> first_missing_minimal_true_index(
-			const DirectionType& directions,
-			const std::array<Int, GraphType::N_VERTICES_>& minima
-		) const {
-			for (Int vertex = 0; vertex < GraphType::N_VERTICES_; ++vertex) {
-				const Int index = minima[vertex];
-				if (!directions[index]) {
-					return index;
-				}
-			}
-			return std::nullopt;
-		}
-
-		bool has_minimal_true_half_edge_at_each_vertex(const DirectionType& directions) const {
-			const auto minima = minimal_true_indices_by_vertex();
-			return !first_missing_minimal_true_index(directions, minima).has_value();
-		}
-
-		bool has_exactly_one_true_half_edge_at_each_vertex(const DirectionType& directions) const {
-			std::array<Int, GraphType::N_VERTICES_> counts{};
-
-			for (Int i = 0; i < GraphType::SIZE; ++i) {
-				if (directions[i]) {
-					++counts[graph.half_edges[i]];
-				}
-			}
-
-			return std::all_of(counts.begin(), counts.end(), [](Int count) { return count == 1; });
-		}
-
-		bool all_terms_have_minimal_true_half_edge_at_each_vertex(const DirectionComb& directions) const {
-			for (const Element& elem : directions.raw_elements()) {
-				if (!has_minimal_true_half_edge_at_each_vertex(elem.getValue())) {
-					return false;
-				}
-			}
-			return true;
-		}
 };

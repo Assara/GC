@@ -110,7 +110,7 @@ bool check_graph_isomorphism_graph_sign(const char* label) {
 }
 
 template <typename GraphType>
-bool check_minimizing_isomorphisms(const char* label, const GraphType& source, bigInt expected_count) {
+bool check_canonical_isomorphisms(const char* label, const GraphType& source, bigInt expected_count) {
 	GraphStandardizer<
 		GraphType::N_VERTICES_,
 		GraphType::N_EDGES_,
@@ -121,12 +121,12 @@ bool check_minimizing_isomorphisms(const char* label, const GraphType& source, b
 		fieldType
 	> standardizer;
 
-	const auto minimizers = standardizer.minimizing_isomorphisms(source);
-	bool ok = !minimizers.empty() && minimizers.size() == expected_count;
+	const auto isomorphisms = standardizer.canonical_isomorphisms(source);
+	bool ok = !isomorphisms.empty() && isomorphisms.size() == expected_count;
 
-	if (!minimizers.empty()) {
-		const GraphType target = minimizers.front().permute(source);
-		for (const auto& iso : minimizers) {
+	if (!isomorphisms.empty()) {
+		const GraphType target = isomorphisms.front().permute(source);
+		for (const auto& iso : isomorphisms) {
 			if (!(iso.permute(source) == target)) {
 				ok = false;
 				break;
@@ -134,18 +134,18 @@ bool check_minimizing_isomorphisms(const char* label, const GraphType& source, b
 		}
 	}
 
-	const bool count_matches = standardizer.automorphism_group_size(source) == minimizers.size();
+	const bool count_matches = standardizer.automorphism_group_size(source) == isomorphisms.size();
 	ok &= count_matches;
 
 	std::cout << label
-		  << ": minimizing isomorphisms -> "
+		  << ": canonical isomorphisms -> "
 		  << (ok ? "ok" : "failed")
-		  << " (count=" << minimizers.size() << ")\n";
+		  << " (count=" << isomorphisms.size() << ")\n";
 	return ok;
 }
 
 template <typename GraphType>
-bool check_minimizing_isomorphisms_match_standardization(const char* label, const GraphType& source, bigInt expected_count) {
+bool check_canonical_isomorphisms_match_standardization(const char* label, const GraphType& source, bigInt expected_count) {
 	GraphStandardizer<
 		GraphType::N_VERTICES_,
 		GraphType::N_EDGES_,
@@ -156,13 +156,13 @@ bool check_minimizing_isomorphisms_match_standardization(const char* label, cons
 		fieldType
 	> standardizer;
 
-	const auto minimizers = standardizer.minimizing_isomorphisms(source);
+	const auto isomorphisms = standardizer.canonical_isomorphisms(source);
 	typename GraphType::Basis standardized_input(source, fieldType{1});
 	GraphType::std(standardized_input);
 	const GraphType standardized_graph = standardized_input.getValue();
 
-	bool ok = minimizers.size() == expected_count;
-	for (const auto& iso : minimizers) {
+	bool ok = isomorphisms.size() == expected_count;
+	for (const auto& iso : isomorphisms) {
 		if (!(iso.permute(source) == standardized_graph)) {
 			ok = false;
 			break;
@@ -170,9 +170,9 @@ bool check_minimizing_isomorphisms_match_standardization(const char* label, cons
 	}
 
 	std::cout << label
-		  << ": minimizing isomorphisms match std -> "
+		  << ": canonical isomorphisms match std -> "
 		  << (ok ? "ok" : "failed")
-		  << " (count=" << minimizers.size() << ")\n";
+		  << " (count=" << isomorphisms.size() << ")\n";
 	return ok;
 }
 
@@ -191,15 +191,15 @@ bool check_generated_isomorphism_standardization_matches_standardize(const char*
 	typename GraphType::Basis standardized_input(source, fieldType{1});
 	GraphType::std(standardized_input);
 
-	const auto minimizers = standardizer.minimizing_isomorphisms(source);
-	bool ok = !minimizers.empty();
+	const auto isomorphisms = standardizer.canonical_isomorphisms(source);
+	bool ok = !isomorphisms.empty();
 
 	if (ok) {
-		const auto& sigma0 = minimizers.front();
+		const auto& sigma0 = isomorphisms.front();
 		bool contains_plus = false;
 		bool contains_minus = false;
 
-		for (const auto& sigma : minimizers) {
+		for (const auto& sigma : isomorphisms) {
 			if (sigma.graph_permutation_sign() > 0) {
 				contains_plus = true;
 			}
@@ -346,8 +346,8 @@ bool check_ocgraph_standardize_and_sort(const char* label) {
 	oc.standardize_and_sort();
 
 	Standardizer standardizer;
-	const std::vector<IsoType> minimizing_isomorphisms = standardizer.minimizing_isomorphisms(source);
-	const IsoType sigma0 = minimizing_isomorphisms.front();
+	const std::vector<IsoType> canonical_isomorphisms = standardizer.canonical_isomorphisms(source);
+	const IsoType sigma0 = canonical_isomorphisms.front();
 	const GraphType expected_graph = sigma0.permute(source);
 
 	const DirectionType moved_direction = sigma0.permute(directions);
@@ -355,16 +355,16 @@ bool check_ocgraph_standardize_and_sort(const char* label) {
 	const BasisElement<DirectionType, fieldType> moved_basis(moved_direction, moved_coeff);
 
 	std::vector<IsoType> expected_automorphisms;
-	expected_automorphisms.reserve(minimizing_isomorphisms.size());
+	expected_automorphisms.reserve(canonical_isomorphisms.size());
 	const IsoType sigma0_inverse = sigma0.inverse();
-	for (const IsoType& sigma : minimizing_isomorphisms) {
+	for (const IsoType& sigma : canonical_isomorphisms) {
 		expected_automorphisms.push_back(sigma0_inverse.compose(sigma));
 	}
 
 	const auto expected_direction_basis = DirectionType::standardize(moved_basis, expected_automorphisms);
 
 	bool ok = (oc.graph == expected_graph);
-	ok &= (oc.automorphisms.size() == expected_automorphisms.size());
+	ok &= (oc.automorphisms->size() == expected_automorphisms.size());
 	ok &= (oc.size() == (expected_direction_basis.getCoefficient() == fieldType{0} ? 0 : 1));
 
 	if (expected_direction_basis.getCoefficient() != fieldType{0} && oc.size() == 1) {
@@ -428,7 +428,7 @@ bool check_ocgraph_delta_e(const char* label) {
 	typename OCGraph<GraphType>::DirectionComb lincomb;
 	lincomb.append_in_basis_order(directions, fieldType{3});
 
-	OCGraph<GraphType> oc(source, lincomb, {iso});
+	OCGraph<GraphType> oc(source, lincomb, std::make_shared<const std::vector<IsoType>>(std::vector<IsoType>{iso}));
 	OCGraph<GraphType> delta = oc.delta_e();
 
 	std::vector<BasisElement<DirectionType, fieldType>> expected;
@@ -460,8 +460,8 @@ bool check_ocgraph_delta_e(const char* label) {
 	expected_lincomb.sort_elements();
 
 	bool ok = (delta.graph == source);
-	ok &= (delta.automorphisms.size() == 1);
-	ok &= (delta.automorphisms.front().edge_permutation_data() == iso.edge_permutation_data());
+	ok &= (delta.automorphisms->size() == 1);
+	ok &= (delta.automorphisms->front().edge_permutation_data() == iso.edge_permutation_data());
 	ok &= static_cast<typename OCGraph<GraphType>::DirectionComb>(delta) == expected_lincomb;
 
 	std::cout << label << ": ocgraph delta_e -> " << (ok ? "ok" : "failed") << '\n';
@@ -678,7 +678,8 @@ bool check_OCG_F0_exact_equivariance_on_graph(
 		const OCGraph<SourceGraphType> image = OCGraph<SourceGraphType>::OCG_F0(moved);
 		ok &= (image.graph == reference.graph)
 			&& (static_cast<const typename OCGraph<SourceGraphType>::DirectionComb&>(image)
-				== static_cast<const typename OCGraph<SourceGraphType>::DirectionComb&>(reference));
+				== static_cast<const typename OCGraph<SourceGraphType>::DirectionComb&>(reference)
+					* fieldType{iso.graph_permutation_sign()});
 	}
 
 	std::cout << label << ": OCG_F0 exact equivariance -> " << (ok ? "ok" : "failed") << '\n';
@@ -720,7 +721,7 @@ bool check_OCG_F0_unique_direction_on_graph(
 
 		const DirectionElement& image_element = image.raw_elements().front();
 		const DirectionType& image_direction = image_element.getValue();
-		ok &= image_element.getCoefficient() == reference_coefficient;
+		ok &= image_element.getCoefficient() == reference_coefficient * fieldType{iso.graph_permutation_sign()};
 
 		for (Int i = 0; i < DirectionType::SIZE; ++i) {
 			ok &= image_direction[i] == reference_direction[i];
@@ -821,14 +822,16 @@ bool check_OCG_F0_delta_homotopy_equivalence_on_graph(
 	lhs_flat.standardize_and_sort();
 	rhs_flat.standardize_and_sort();
 
-	const bool ok = lhs_flat.data() == rhs_flat.data();
+	auto difference = lhs_flat + rhs_flat.scaled(fieldType{-1});
+	difference.standardize_and_sort();
+	const bool ok = difference.empty();
 	std::cout << label << ": F0(delta(G)) ~ delta_v(F0(G)) via delta_e -> "
 		  << (ok ? "ok" : "failed") << '\n';
 	return ok;
 }
 
 template <typename GraphType>
-bool check_ocgraph_homotopy_standardize_minimal_true_case(const char* label) {
+bool check_ocgraph_homotopy_standardize_triangle(const char* label) {
 	using DirectionType = GraphDirections<GraphType>;
 
 	GraphType source;
@@ -846,19 +849,17 @@ bool check_ocgraph_homotopy_standardize_minimal_true_case(const char* label) {
 	lincomb.append_in_basis_order(directions, fieldType{1});
 
 	OCGraph<GraphType> y(source, lincomb);
+	y.standardize_and_sort();
 	OCGraph<GraphType> x = y.homotopy_standardize();
 
 	typename OCGraph<GraphType>::DirectionComb reduced_base = static_cast<typename OCGraph<GraphType>::DirectionComb>(y);
 	reduced_base += static_cast<const typename OCGraph<GraphType>::DirectionComb&>(x.delta_e());
-	OCGraph<GraphType> reduced(source, std::move(reduced_base));
+	OCGraph<GraphType> reduced(y.graph, std::move(reduced_base), y.automorphisms);
 	reduced.standardize_and_sort();
 
-	bool ok = reduced.size() != 0;
-	for (const auto& elem : reduced.raw_elements()) {
-		ok &= elem.getValue()[GraphType::N_HAIR + 0];
-		ok &= elem.getValue()[GraphType::N_HAIR + 1];
-		ok &= elem.getValue()[GraphType::N_HAIR + 3];
-	}
+	// The reflection kills the triangle's undecorated orientation class.
+	// Its one-open-per-vertex cycle is therefore exact in the signed quotient.
+	const bool ok = reduced.size() == 0;
 
 	std::cout << label << ": ocgraph homotopy standardize -> " << (ok ? "ok" : "failed") << '\n';
 	return ok;
@@ -1070,7 +1071,7 @@ struct OCGraph_test {
 	}
 
 	static bool homotopy_standardize() {
-		return check_ocgraph_homotopy_standardize_minimal_true_case<GraphType>("OCGraph_test.homotopy_standardize");
+		return check_ocgraph_homotopy_standardize_triangle<GraphType>("OCGraph_test.homotopy_standardize");
 	}
 
 	static bool compare_and_merge() {

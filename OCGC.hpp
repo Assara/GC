@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <optional>
 #include <vector>
 
 #include "OCGraph.hpp"
@@ -61,6 +60,19 @@ class OCGC {
 		explicit OCGC(std::vector<Base>&& elems, AssumeBasisOrderTag)
 			: vec(std::move(elems), AssumeBasisOrderTag{}) {}
 
+		template<class Stream>
+		static void serialize_header(Stream& io) {
+			L::serialize_header(io);
+		}
+		void serialize_raw(gc_io::output& out) const {
+			vec.serialize_raw(out);
+		}
+		static ThisOCGC deserialize_raw(gc_io::input& in) {
+			ThisOCGC result;
+			result.vec = L::deserialize_raw(in);
+			return result;
+		}
+
 		const L& data() const {
 			return vec;
 		}
@@ -106,6 +118,7 @@ class OCGC {
 			auto& raw = vec.raw_elements_nonconst();
 			for (Base& elem : raw) {
 				elem.getValue().standardize_and_sort();
+				if (elem.getValue().size() == 0) elem.set_coefficient(fieldType{0});
 			}
 			vec.remove_zeros();
 		}
@@ -150,18 +163,23 @@ class OCGC {
 			return SplitOCGC(std::move(elems));
 		}
 
-		ThisOCGC delta_e_homotopy_correction() const {
+		ThisOCGC delta_e_homotopy() const {
 			std::vector<Base> correction_terms;
 			correction_terms.reserve(vec.raw_elements().size());
 
 			for (const Base& elem : vec.raw_elements()) {
-				OCGraphType correction = elem.getValue().homotopy_standardize();
+				OCGraphType correction = elem.getValue().delta_e_homotopy();
 				if (correction.size() != 0) {
-					correction_terms.emplace_back(std::move(correction), -elem.getCoefficient());
+					correction_terms.emplace_back(std::move(correction), elem.getCoefficient());
 				}
 			}
 
 			return ThisOCGC(std::move(correction_terms));
+		}
+
+		// Precondition: the input is edge-exact.
+		ThisOCGC delta_e_primitive() const {
+			return delta_e_homotopy();
 		}
 
 };
@@ -202,10 +220,14 @@ auto OCG_Fn_on_GC(const SomeGCType& gc) {
 	return TargetOCGCType(std::move(terms));
 }
 
+// F_n has V+n vertices, E+n edges and V+2n open flags. Its components
+// satisfy d_e F_n + d_v F_{n-1} = F_{n-1} d_GC. For at-least-trivalent
+// sources the sum is finite: n <= 2E + hairs - 3V.
 template <Int N, typename SourceGraphType>
 auto OCG_Fn(const SourceGraphType& source) {
 	if constexpr (N == 0) {
-		return OCGC<SourceGraphType>(OCGraph<SourceGraphType>::OCG_F0(source));
+		auto image = OCGraph<SourceGraphType>::OCG_F0(source);
+		return image.size() == 0 ? OCGC<SourceGraphType>{} : OCGC<SourceGraphType>(image);
 	} else {
 		using TargetGraphType = typename SplitGraphN<SourceGraphType, N>::type;
 		using TargetOCGCType = OCGC<TargetGraphType>;
@@ -222,6 +244,9 @@ auto OCG_Fn(const SourceGraphType& source) {
 		auto lhs = OCG_Fn_on_GC<N - 1>(gc.delta());
 		auto rhs = OCG_Fn<N - 1>(source).delta_v();
 		TargetOCGCType boundary = lhs + rhs.scaled(fieldType{-1});
-		return boundary.delta_e_homotopy_correction();
+		// F_n = H(F_{n-1} d_GC - d_v F_{n-1}). The defect is an edge
+		// cycle. For n=1 its projection vanishes because F0 induces the
+		// GC differential on edge cohomology; for n>1 it has excess opens.
+		return boundary.delta_e_primitive();
 	}
 }

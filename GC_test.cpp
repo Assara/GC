@@ -390,7 +390,7 @@ bigInt automorphism_group_size4_gc_test(const GraphType& input_graph) {
 	Standardizer standardizer;
 	auto [attempts, valid_attempts] = standardizer.create_final_attempts4(input_graph);
 
-	std::vector<IsomorphismType> minimizers;
+	std::vector<IsomorphismType> isomorphisms;
 	typename GraphType::Basis best_basis;
 	bool have_best = false;
 
@@ -409,8 +409,8 @@ bigInt automorphism_group_size4_gc_test(const GraphType& input_graph) {
 		typename GraphType::Basis attempt_basis(std::move(graph), fieldType{sign});
 		if (!have_best) {
 			best_basis = attempt_basis;
-			minimizers.clear();
-			minimizers.push_back(iso);
+			isomorphisms.clear();
+			isomorphisms.push_back(iso);
 			have_best = true;
 			continue;
 		}
@@ -418,14 +418,14 @@ bigInt automorphism_group_size4_gc_test(const GraphType& input_graph) {
 		const signedInt comparison = best_basis.compare(attempt_basis);
 		if (comparison < 0) {
 			best_basis = attempt_basis;
-			minimizers.clear();
-			minimizers.push_back(iso);
+			isomorphisms.clear();
+			isomorphisms.push_back(iso);
 		} else if (comparison == 0) {
-			minimizers.push_back(iso);
+			isomorphisms.push_back(iso);
 		}
 	}
 
-	return minimizers.size();
+	return isomorphisms.size();
 }
 
 template <typename GCType>
@@ -808,8 +808,8 @@ int main() {
 	ok &= check_w9_OCG_F0_unique_direction_data("wheel9_OCG_F0_direction_data");
 	ok &= check_wheel_OCG_F0_delta_homotopy_equivalence<5>("wheel5_OCG_F0_delta_homotopy");
 	ok &= OCGraph_test<OddLoopGraphType<3>>::object();
-	ok &= check_minimizing_isomorphisms("triangle_minimizers", loop_graph<3>(), 6);
-	ok &= check_minimizing_isomorphisms_match_standardization("wheel_11_minimizers", wheel_graph<11>(), 22);
+	ok &= check_canonical_isomorphisms("triangle_isomorphisms", loop_graph<3>(), 6);
+	ok &= check_canonical_isomorphisms_match_standardization("wheel_11_isomorphisms", wheel_graph<11>(), 22);
 	ok &= check_generated_isomorphism_standardization_matches_standardize("wheel_11_iso_std_compare", wheel_graph<11>());
 	ok &= check_scaled_transpose_matches_contraction_rounds4<7>("wheel7_scaled_transpose_matches_contraction_rounds4");
 	ok &= check_v_graph_sort_matches_quick<25>("V25_sort_matches_quick");

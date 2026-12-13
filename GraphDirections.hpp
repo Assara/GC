@@ -18,6 +18,19 @@ class GraphDirections {
 		explicit GraphDirections(const std::array<bool, SIZE>& input)
 			: values(input) {}
 
+		template<class Stream>
+		static void serialize_header(Stream& io) {
+			gc_io::header(io, "GraphDirections", {1, SIZE, sizeof(bool)});
+		}
+		void serialize_raw(gc_io::output& out) const {
+			out.write(reinterpret_cast<const char*>(values.data()), sizeof(bool) * SIZE);
+		}
+		static ThisType deserialize_raw(gc_io::input& in) {
+			ThisType result;
+			gc_io::read_bytes(in, result.values.data(), sizeof(bool) * SIZE);
+			return result;
+		}
+
 		constexpr bigInt size() const {
 			return SIZE;
 		}

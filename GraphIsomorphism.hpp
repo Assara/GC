@@ -2,7 +2,6 @@
 
 #include <array>
 #include <utility>
-#include <vector>
 
 #include "GraphDirections.hpp"
 #include "permutation.hpp"
@@ -157,12 +156,12 @@ class GraphIsomorphism {
 		template <Int N_OUT_HAIR, Int N_IN_HAIR, signedInt c, signedInt d, typename FieldType>
 		signedInt direction_sign(const GraphDirections<GraphType<N_OUT_HAIR, N_IN_HAIR, c, d, FieldType>>& source) const {
 			using ThisGraphType = GraphType<N_OUT_HAIR, N_IN_HAIR, c, d, FieldType>;
-			std::vector<Int> mapped_true_indices;
-			mapped_true_indices.reserve(ThisGraphType::SIZE);
+			std::array<Int, ThisGraphType::SIZE> mapped_true_indices{};
+			std::size_t count = 0;
 
 			for (Int i = 0; i < ThisGraphType::N_HAIR; ++i) {
 				if (source[i]) {
-					mapped_true_indices.push_back(i);
+					mapped_true_indices[count++] = i;
 				}
 			}
 
@@ -171,15 +170,15 @@ class GraphIsomorphism {
 				const Int target_base = ThisGraphType::N_HAIR + 2 * edge_perm_[source_edge];
 
 				if (source[source_base]) {
-					mapped_true_indices.push_back(edge_flip_[source_edge] ? target_base + 1 : target_base);
+					mapped_true_indices[count++] = edge_flip_[source_edge] ? target_base + 1 : target_base;
 				}
 				if (source[source_base + 1]) {
-					mapped_true_indices.push_back(edge_flip_[source_edge] ? target_base : target_base + 1);
+					mapped_true_indices[count++] = edge_flip_[source_edge] ? target_base : target_base + 1;
 				}
 			}
 
 			signedInt sign = 1;
-			for (bigInt i = 0; i < mapped_true_indices.size(); ++i) {
+			for (std::size_t i = 0; i < count; ++i) {
 				for (bigInt j = 0; j < i; ++j) {
 					if (mapped_true_indices[j] > mapped_true_indices[i]) {
 						sign = -sign;

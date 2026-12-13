@@ -1164,50 +1164,66 @@ Int N_VERTICES,
 			}    
 
 			bigInt automorphism_group_size(const GraphType& input_graph) const {
-				return minimizing_isomorphisms(input_graph).size();
+				return canonical_isomorphisms(input_graph).size();
 			}
 
-			std::vector<IsomorphismType> minimizing_isomorphisms(const GraphType& input_graph) const {
-				const typename GraphType::Basis input(input_graph, fieldType{1});
-				auto [attempts, valid_attempts] = create_final_attempts(input_graph);
+			// All maps to the standardize4 graph, without imposing orientation
+			// relations: a decoration can change the sign of an automorphism.
+			std::vector<IsomorphismType> canonical_isomorphisms(const GraphType& input_graph) const {
+				auto [attempts, valid_attempts] = create_final_attempts4(input_graph);
 
-				std::vector<IsomorphismType> minimizers;
-				minimizers.reserve(valid_attempts.size());
-				typename GraphType::Basis best_basis;
-				bool have_best = false;
+				std::vector<IsomorphismType> isomorphisms;
+				isomorphisms.reserve(valid_attempts.size());
+				GraphType best_graph;
 
 				for (const std::size_t attempt_index : valid_attempts) {
-					typename GraphType::ThisGraph graph;
+					GraphType graph;
 					IsomorphismType iso;
-					const signedInt sign = graph.assignPermutedDirectedSortedEdgesWithIsomorphism(
+					// The returned plain-graph sign may be zero for parallel edges.
+					// Keep the isomorphism: decorations determine the combined sign.
+					graph.assignPermutedDirectedSortedEdgesWithIsomorphism(
 						input_graph,
-						attempts[attempt_index].vertex_permutation,
+						attempts[attempt_index].create_vertex_permutation(),
 						iso
 					);
-					if (sign == 0) {
-						continue;
-					}
 
-					typename GraphType::Basis attempt_basis(std::move(graph), fieldType(sign) * input.getCoefficient());
-					if (!have_best) {
-						best_basis = attempt_basis;
-						minimizers.clear();
-						minimizers.push_back(iso);
-						have_best = true;
-						continue;
-					}
-
-					const signedInt comparison = best_basis.compare(attempt_basis);
+					const signedInt comparison = isomorphisms.empty() ? -1 : best_graph.compare(graph);
 					if (comparison < 0) {
-						best_basis = attempt_basis;
-						minimizers.clear();
-						minimizers.push_back(iso);
+						best_graph = graph;
+						isomorphisms.clear();
+						isomorphisms.push_back(iso);
 					} else if (comparison == 0) {
-						minimizers.push_back(iso);
+						isomorphisms.push_back(iso);
 					}
 				}
 
-				return minimizers;
+				// Vertex refinement gives one edge ordering per vertex map. Complete
+				// the list with all edge symmetries fixing the canonical vertices.
+				for (Int e = 0; e < N_EDGES; ++e) {
+					const auto [u, v] = best_graph.getEdge(e);
+					if (u != v) continue;
+					IsomorphismType flip;
+					flip.edge_flip_data()[e] = true;
+					flip.template compute_signs<N_OUT_HAIR, N_IN_HAIR, c, d, fieldType>();
+					const auto count = isomorphisms.size();
+					isomorphisms.reserve(2 * count);
+					for (std::size_t i = 0; i < count; ++i)
+						isomorphisms.push_back(isomorphisms[i].compose(flip));
+				}
+				for (Int first = 0; first < N_EDGES;) {
+					Int end = first + 1;
+					while (end < N_EDGES && best_graph.getEdge(first) == best_graph.getEdge(end)) ++end;
+					IsomorphismType shuffle;
+					auto& permutation = shuffle.edge_permutation_data();
+					const auto count = isomorphisms.size();
+					while (std::next_permutation(permutation.begin() + first, permutation.begin() + end)) {
+						shuffle.template compute_signs<N_OUT_HAIR, N_IN_HAIR, c, d, fieldType>();
+						for (std::size_t i = 0; i < count; ++i)
+							isomorphisms.push_back(isomorphisms[i].compose(shuffle));
+					}
+					first = end;
+				}
+				return isomorphisms;
 			}
 
 
